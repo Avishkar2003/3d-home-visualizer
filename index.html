@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="SpacePlanner is a free, browser-based 2D/3D floor plan and interior design tool. Draw your plan, furnish it, and walk through it in 3D."
+    />
+    <title>SpacePlanner: free 2D/3D floor planner</title>
+    <script>
+      // Apply the dark theme before first paint on dark routes to avoid a light flash.
+      // Must stay in sync with the `handle.theme` values in src/app/router.tsx.
+      if (/^\/(editor|view)\//.test(window.location.pathname)) {
+        document.documentElement.classList.add('dark')
+        document.documentElement.style.colorScheme = 'dark'
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
