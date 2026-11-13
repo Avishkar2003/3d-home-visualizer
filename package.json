@@ -21,7 +21,6 @@
     "generate:models": "node scripts/generate-models.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0",
     "@fontsource-variable/geist": "^5.3.0",
     "@hookform/resolvers": "^7.0.6",
     "@react-three/drei": "^10.7.9",

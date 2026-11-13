@@ -19,7 +19,7 @@ export function ProjectThumbnail({ project }: ProjectThumbnailProps) {
     )
   }
 
-  const wallCount = project.data.walls.length
+  const wallCount = project.data.floors.reduce((sum, floor) => sum + floor.walls.length, 0)
   return (
     <div className="flex aspect-4/3 w-full flex-col items-center justify-center gap-2 bg-grid text-muted-foreground">
       <PencilRuler className="size-7 opacity-60" aria-hidden="true" />

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { EditorPage } from '@/features/editor/EditorPage'
 import { getProject } from '@/lib/projects/repository'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { makeProject, makeSizedProject } from '@/test/fixtures'
 
 vi.mock('@/features/editor/canvas2d/PlanCanvas', () => ({
@@ -61,17 +61,20 @@ describe('EditorPage', () => {
   })
 
   it('does not ask for a size when the plan already has walls', async () => {
-    const data = createEmptyProjectData('m')
-    data.walls.push({
-      id: 'w1',
-      x1: 0,
-      y1: 0,
-      x2: 4,
-      y2: 0,
-      thickness: 0.15,
-      height: 2.7,
-      color: '#ffffff',
-      texture: null,
+    const data = singleFloorData({
+      walls: [
+        {
+          id: 'w1',
+          x1: 0,
+          y1: 0,
+          x2: 4,
+          y2: 0,
+          thickness: 0.15,
+          height: 2.7,
+          color: '#ffffff',
+          texture: null,
+        },
+      ],
     })
     vi.mocked(getProject).mockResolvedValue(makeProject({ id: 'p1', title: 'Old plan', data }))
     renderAt('p1')

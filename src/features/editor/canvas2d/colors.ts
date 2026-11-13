@@ -109,4 +109,8 @@ export const CANVAS_COLORS = {
   boundary: '#a78bfa',
   boundaryLabel: '#ddd6fe',
   outside: 'rgba(0, 0, 0, 0.32)',
+
+  /** The floor below, shown faintly. */
+  ghostFill: 'rgba(148, 163, 184, 0.1)',
+  ghostStroke: 'rgba(148, 163, 184, 0.45)',
 } as const

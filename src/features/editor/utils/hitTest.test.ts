@@ -1,24 +1,23 @@
+import { makePlan } from '@/test/fixtures'
 import { describe, expect, it } from 'vitest'
 import { hitTest, idsInRect } from '@/features/editor/utils/hitTest'
 import { detectRooms, matchRoomShapes, reconcileRooms } from '@/features/editor/utils/roomDetection'
-import { createEmptyProjectData } from '@/lib/projects/factory'
 import { door, furniture, rectangleWalls, windowOpening } from '@/test/plan'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 const walls = rectangleWalls('r', 0, 0, 4, 3, 0.2)
 const detected = detectRooms(walls)
 const rooms = reconcileRooms([], detected, () => 'room')
-const data: ProjectData = {
-  ...createEmptyProjectData(),
+const data: PlanData = makePlan({
   walls,
   rooms,
   doors: [door('d', 'r-top', 1)],
   windows: [windowOpening('w', 'r-right', 1.5)],
-}
+})
 const roomShapes = matchRoomShapes(rooms, detected)
 
 // A nightstand (0.5 × 0.4 m) standing on a 2 × 1.4 m rug, both centred at (2, 1.5).
-const furnished: ProjectData = {
+const furnished: PlanData = {
   ...data,
   furniture: [furniture('stand', 'nightstand', 2, 1.5), furniture('rug', 'rug', 2, 1.5)],
 }

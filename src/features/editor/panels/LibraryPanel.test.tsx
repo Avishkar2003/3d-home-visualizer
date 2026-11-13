@@ -24,9 +24,9 @@ function setup() {
 }
 
 describe('LibraryPanel', () => {
-  it('lists all 30 items with their sizes', () => {
+  it('lists all 31 items (furniture and a staircase) with their sizes', () => {
     const { items } = setup()
-    expect(items()).toHaveLength(30)
+    expect(items()).toHaveLength(31)
     expect(screen.getByRole('button', { name: /^Sofa/ })).toHaveTextContent('2.10 m × 0.92 m')
   })
 
@@ -47,7 +47,7 @@ describe('LibraryPanel', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search furniture' }), 'spaceship')
     expect(screen.getByText('Nothing matches “spaceship”.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show all items' }))
-    expect(items()).toHaveLength(30)
+    expect(items()).toHaveLength(31)
   })
 
   it('adds an item in the middle of the view on click', async () => {

@@ -24,7 +24,8 @@ function rawProject(overrides: Record<string, unknown> = {}) {
   }
 }
 
-const FULL_DATA = {
+/** A plan as saved before multi-floor support (one floor's data at the top level). */
+const LEGACY_DATA = {
   unit: 'ft',
   walls: [
     {
@@ -77,6 +78,27 @@ const FULL_DATA = {
   },
 }
 
+const { unit: _unit, boundary: _boundary, underlay: _underlay, ...LEGACY_FLOOR } = LEGACY_DATA
+
+const FULL_DATA = {
+  unit: 'ft',
+  boundary: LEGACY_DATA.boundary,
+  floors: [
+    { id: 'ground', name: 'Ground floor', ...LEGACY_FLOOR, underlay: LEGACY_DATA.underlay },
+    {
+      id: 'f2',
+      name: 'Loft',
+      walls: [],
+      rooms: [],
+      doors: [],
+      windows: [],
+      furniture: [],
+      underlay: null,
+    },
+  ],
+  costs: { currency: 'EUR', rates: { 'floor.oak': 80 }, contingency: 15 },
+}
+
 describe('parseProject', () => {
   it('accepts a valid record', () => {
     expect(parseProject(rawProject())).toEqual({
@@ -97,16 +119,28 @@ describe('parseProject', () => {
   })
 
   it('gives doors saved before Phase 3 the original swing', () => {
-    const { hinge: _h, side: _s, ...legacyDoor } = FULL_DATA.doors[0] ?? {}
-    const parsed = parseProject(rawProject({ data: { ...FULL_DATA, doors: [legacyDoor] } }))
-    expect(parsed?.data.doors[0]).toMatchObject({ hinge: 'start', side: 'left' })
+    const { hinge: _h, side: _s, ...legacyDoor } = LEGACY_DATA.doors[0] ?? {}
+    const parsed = parseProject(rawProject({ data: { ...LEGACY_DATA, doors: [legacyDoor] } }))
+    expect(parsed?.data.floors[0]?.doors[0]).toMatchObject({ hinge: 'start', side: 'left' })
+  })
+
+  it('turns plans saved before floors existed into a ground floor', () => {
+    const parsed = parseProject(rawProject({ data: LEGACY_DATA }))
+    expect(parsed?.data).toEqual({
+      unit: 'ft',
+      boundary: LEGACY_DATA.boundary,
+      floors: [
+        { id: 'ground', name: 'Ground floor', ...LEGACY_FLOOR, underlay: LEGACY_DATA.underlay },
+      ],
+      costs: null,
+    })
   })
 
   it('gives plans saved before home sizes existed no size and no tracing image', () => {
-    const { boundary: _b, underlay: _u, ...legacy } = FULL_DATA
+    const { boundary: _b, underlay: _u, ...legacy } = LEGACY_DATA
     const parsed = parseProject(rawProject({ data: legacy }))
     expect(parsed?.data.boundary).toBeNull()
-    expect(parsed?.data.underlay).toBeNull()
+    expect(parsed?.data.floors[0]?.underlay).toBeNull()
   })
 
   it('accepts an inline image thumbnail', () => {
@@ -114,7 +148,7 @@ describe('parseProject', () => {
     expect(parseProject(rawProject({ thumbnailUrl }))?.thumbnailUrl).toBe(thumbnailUrl)
   })
 
-  it('accepts a fully populated plan', () => {
+  it('accepts a fully populated plan with several floors and prices', () => {
     expect(parseProject(rawProject({ data: FULL_DATA }))?.data).toEqual(FULL_DATA)
   })
 
@@ -127,37 +161,42 @@ describe('parseProject', () => {
     ['missing data arrays', { data: { unit: 'm' } }],
     [
       'non-finite wall coordinate',
-      { data: { ...FULL_DATA, walls: [{ ...FULL_DATA.walls[0], x2: Number.POSITIVE_INFINITY }] } },
+      {
+        data: {
+          ...LEGACY_DATA,
+          walls: [{ ...LEGACY_DATA.walls[0], x2: Number.POSITIVE_INFINITY }],
+        },
+      },
     ],
     [
       'invalid wall color',
-      { data: { ...FULL_DATA, walls: [{ ...FULL_DATA.walls[0], color: 'white' }] } },
+      { data: { ...LEGACY_DATA, walls: [{ ...LEGACY_DATA.walls[0], color: 'white' }] } },
     ],
     [
       'unknown door type',
-      { data: { ...FULL_DATA, doors: [{ ...FULL_DATA.doors[0], type: 'revolving' }] } },
+      { data: { ...LEGACY_DATA, doors: [{ ...LEGACY_DATA.doors[0], type: 'revolving' }] } },
     ],
     [
       'a uniform furniture scale',
-      { data: { ...FULL_DATA, furniture: [{ ...FULL_DATA.furniture[0], scale: 1 }] } },
+      { data: { ...LEGACY_DATA, furniture: [{ ...LEGACY_DATA.furniture[0], scale: 1 }] } },
     ],
     ['a thumbnail that is not an image', { thumbnailUrl: 'https://example.com/a.png' }],
     [
       'a home with no width',
-      { data: { ...FULL_DATA, boundary: { ...FULL_DATA.boundary, width: 0 } } },
+      { data: { ...LEGACY_DATA, boundary: { ...LEGACY_DATA.boundary, width: 0 } } },
     ],
     [
       'a tracing image that is not an image',
       {
         data: {
-          ...FULL_DATA,
-          underlay: { ...FULL_DATA.underlay, src: 'https://example.com/a.png' },
+          ...LEGACY_DATA,
+          underlay: { ...LEGACY_DATA.underlay, src: 'https://example.com/a.png' },
         },
       },
     ],
     [
       'a tracing image opacity above 1',
-      { data: { ...FULL_DATA, underlay: { ...FULL_DATA.underlay, opacity: 1.5 } } },
+      { data: { ...LEGACY_DATA, underlay: { ...LEGACY_DATA.underlay, opacity: 1.5 } } },
     ],
     [
       'an oversized thumbnail',
@@ -176,10 +215,10 @@ describe('parseProject', () => {
 describe('projectDataSchema', () => {
   it('strips unknown keys from entities', () => {
     const result = projectDataSchema.safeParse({
-      ...FULL_DATA,
-      walls: [{ ...FULL_DATA.walls[0], legacy: true }],
+      ...LEGACY_DATA,
+      walls: [{ ...LEGACY_DATA.walls[0], legacy: true }],
     })
-    expect(result.success && result.data.walls[0]).not.toHaveProperty('legacy')
+    expect(result.success && result.data.floors[0]?.walls[0]).not.toHaveProperty('legacy')
   })
 })
 

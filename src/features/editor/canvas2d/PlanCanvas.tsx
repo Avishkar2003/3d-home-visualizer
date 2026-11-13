@@ -3,6 +3,7 @@ import { Layer, Stage } from 'react-konva'
 import { useShallow } from 'zustand/react/shallow'
 import { BoundaryLayer } from '@/features/editor/canvas2d/BoundaryLayer'
 import { FurnitureLayer } from '@/features/editor/canvas2d/FurnitureLayer'
+import { GhostFloorLayer } from '@/features/editor/canvas2d/GhostFloorLayer'
 import { GridLayer } from '@/features/editor/canvas2d/GridLayer'
 import { OpeningsLayer } from '@/features/editor/canvas2d/OpeningsLayer'
 import { OverlayLayer } from '@/features/editor/canvas2d/OverlayLayer'
@@ -12,7 +13,11 @@ import { useCanvasInteraction } from '@/features/editor/canvas2d/useCanvasIntera
 import { useLayerRedraw } from '@/features/editor/canvas2d/useLayerRedraw'
 import { WallsLayer } from '@/features/editor/canvas2d/WallsLayer'
 import { useEditorStore, useEditorStoreApi } from '@/features/editor/store/context'
-import { selectHandleFurnitureId, selectHandleWallId } from '@/features/editor/store/selectors'
+import {
+  selectFloorBelow,
+  selectHandleFurnitureId,
+  selectHandleWallId,
+} from '@/features/editor/store/selectors'
 import { useElementSize } from '@/hooks/useElementSize'
 import type { FurnitureItem } from '@/types/project'
 
@@ -39,6 +44,7 @@ export function PlanCanvas() {
     )
   const handleWallId = useEditorStore(selectHandleWallId)
   const handleFurnitureId = useEditorStore(selectHandleFurnitureId)
+  const floorBelow = useEditorStore(selectFloorBelow)
   const { overlay, cursor, handlers } = useCanvasInteraction(api, containerRef)
 
   useEffect(() => {
@@ -118,6 +124,9 @@ export function PlanCanvas() {
             />
           ) : null}
           {data.underlay?.visible ? <UnderlayLayer underlay={data.underlay} /> : null}
+          {floorBelow && floorBelow.walls.length > 0 ? (
+            <GhostFloorLayer walls={floorBelow.walls} />
+          ) : null}
           {data.boundary ? (
             <BoundaryLayer
               boundary={data.boundary}

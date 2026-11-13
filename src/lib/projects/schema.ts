@@ -148,7 +148,16 @@ function migrateLegacyData(raw: unknown): unknown {
     boundary,
     costs,
     floors: [
-      { id: LEGACY_FLOOR_ID, name: 'Ground floor', walls, rooms, doors, windows, furniture, underlay },
+      {
+        id: LEGACY_FLOOR_ID,
+        name: 'Ground floor',
+        walls,
+        rooms,
+        doors,
+        windows,
+        furniture,
+        underlay,
+      },
     ],
   }
 }

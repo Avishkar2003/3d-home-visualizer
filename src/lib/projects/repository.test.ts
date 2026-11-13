@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { createEmptyProjectData, singleFloorData } from '@/lib/projects/factory'
 import {
   createProject,
   deleteProject,
@@ -18,8 +18,7 @@ import type { Project, ProjectData } from '@/types/project'
 
 const T0 = new Date('2026-03-01T09:00:00Z')
 
-const PLAN: ProjectData = {
-  ...createEmptyProjectData('m'),
+const PLAN: ProjectData = singleFloorData({
   walls: [
     {
       id: 'w1',
@@ -33,7 +32,7 @@ const PLAN: ProjectData = {
       texture: null,
     },
   ],
-}
+})
 
 /** Advances the (fake) clock so consecutive writes get distinct timestamps. */
 function tick(minutes = 1) {
@@ -162,7 +161,10 @@ describe('project repository', () => {
   it('rejects invalid plans and missing projects when saving', async () => {
     const id = await create('Plan')
     await expect(
-      saveProjectData(id, { ...PLAN, walls: [{ id: 'w' }] } as unknown as ProjectData),
+      saveProjectData(id, {
+        ...PLAN,
+        floors: [{ ...PLAN.floors[0], walls: [{ id: 'w' }] }],
+      } as unknown as ProjectData),
     ).rejects.toThrow()
     await expect(saveProjectData('missing', PLAN)).rejects.toBeInstanceOf(ProjectNotFoundError)
     expect((await getProject(id))?.data).toEqual(createEmptyProjectData())

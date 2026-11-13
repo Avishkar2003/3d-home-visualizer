@@ -1,10 +1,10 @@
+import { makePlan } from '@/test/fixtures'
 import { describe, expect, it } from 'vitest'
 import { PRINT_PALETTE } from '@/features/editor/canvas2d/colors'
 import { drawPlan, fitText, planContentBounds } from '@/features/editor/export/drawPlan'
 import { detectRooms, matchRoomShapes, reconcileRooms } from '@/features/editor/utils/roomDetection'
-import { createEmptyProjectData } from '@/lib/projects/factory'
 import { door, furniture, rectangleWalls, windowOpening } from '@/test/plan'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 /** Records drawing calls; measureText is 6 px per character. */
 function recordingContext() {
@@ -34,20 +34,19 @@ const rooms = reconcileRooms([], detected, () => 'room').map((room) => ({
   ...room,
   label: 'Living room',
 }))
-const data: ProjectData = {
-  ...createEmptyProjectData('m'),
+const data: PlanData = makePlan({
   walls,
   rooms,
   doors: [door('d', 'r-bottom', 3)],
   windows: [windowOpening('w', 'r-top', 3)],
   furniture: [furniture('s', 'sofa-3', 3, 1)],
-}
+})
 const roomShapes = matchRoomShapes(rooms, detected)
 
 describe('planContentBounds', () => {
   it('covers wall outlines and furniture', () => {
     expect(planContentBounds(data)).toEqual({ minX: -0.1, minY: -0.1, maxX: 6.1, maxY: 4.1 })
-    expect(planContentBounds(createEmptyProjectData())).toBeNull()
+    expect(planContentBounds(makePlan())).toBeNull()
   })
 })
 

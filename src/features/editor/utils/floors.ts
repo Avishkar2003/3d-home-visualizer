@@ -1,4 +1,9 @@
 import { WALL_DEFAULTS } from '@/features/editor/constants'
+import {
+  detectRooms,
+  matchRoomShapes,
+  type DetectedRoom,
+} from '@/features/editor/utils/roomDetection'
 import type { Floor } from '@/types/project'
 
 /**
@@ -21,4 +26,19 @@ export function floorElevations(floors: readonly Pick<Floor, 'walls'>[]): number
     level += storeyHeight(floor)
   }
   return elevations
+}
+
+const shapesCache = new WeakMap<Floor, ReadonlyMap<string, DetectedRoom>>()
+
+/**
+ * Room geometry of a floor that isn't being edited (the editor keeps the
+ * active floor's up to date itself). Cached per floor object.
+ */
+export function roomShapesOf(floor: Floor): ReadonlyMap<string, DetectedRoom> {
+  let shapes = shapesCache.get(floor)
+  if (!shapes) {
+    shapes = matchRoomShapes(floor.rooms, detectRooms(floor.walls))
+    shapesCache.set(floor, shapes)
+  }
+  return shapes
 }

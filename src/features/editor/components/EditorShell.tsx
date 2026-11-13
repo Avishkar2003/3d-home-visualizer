@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { PlanCanvas } from '@/features/editor/canvas2d/PlanCanvas'
 import { CanvasHint } from '@/features/editor/components/CanvasHint'
+import { CostDialog } from '@/features/editor/components/CostDialog'
 import { ExportDialog } from '@/features/editor/components/ExportDialog'
 import { HomeSizeDialog } from '@/features/editor/components/HomeSizeDialog'
 import { ImportPlanDialog } from '@/features/editor/components/ImportPlanDialog'
@@ -69,6 +70,7 @@ export function EditorShell() {
       <SnapshotDialog />
       <HomeSizeDialog />
       <ImportPlanDialog />
+      <CostDialog />
     </div>
   )
 }

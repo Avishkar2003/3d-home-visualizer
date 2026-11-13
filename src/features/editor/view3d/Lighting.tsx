@@ -16,6 +16,8 @@ interface LightingProps {
   walls: readonly Wall[]
   /** Walkthrough: brighter fill light (rooms have ceilings). */
   indoors: boolean
+  /** Floor level of the rooms and lamps that get night lights (the active floor). */
+  elevation?: number
 }
 
 /** Sun or moon (with shadows framed to the plan), sky, ground fill and night lights. */
@@ -27,6 +29,7 @@ export const Lighting = memo(function Lighting({
   roomShapes,
   walls,
   indoors,
+  elevation = 0,
 }: LightingProps) {
   const night = timeOfDay === 'night'
   const light = useRef<DirectionalLight>(null)
@@ -97,16 +100,18 @@ export const Lighting = memo(function Lighting({
         shadow-bias={-0.0005}
         shadow-normalBias={0.03}
       />
-      {lights.map((spec) => (
-        <pointLight
-          key={spec.key}
-          position={spec.position}
-          color={spec.kind === 'lamp' ? LAMP_COLOR : ROOM_LIGHT_COLOR}
-          intensity={spec.intensity}
-          distance={spec.distance}
-          decay={2}
-        />
-      ))}
+      <group position-y={elevation}>
+        {lights.map((spec) => (
+          <pointLight
+            key={spec.key}
+            position={spec.position}
+            color={spec.kind === 'lamp' ? LAMP_COLOR : ROOM_LIGHT_COLOR}
+            intensity={spec.intensity}
+            distance={spec.distance}
+            decay={2}
+          />
+        ))}
+      </group>
     </>
   )
 })

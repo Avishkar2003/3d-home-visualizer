@@ -10,11 +10,11 @@ import { EditorShell } from '@/features/editor/components/EditorShell'
 import { createEditorStore, type EditorStoreApi } from '@/features/editor/store/editorStore'
 import { EditorStoreProvider } from '@/features/editor/store/EditorStoreProvider'
 import type * as ImageFile from '@/features/editor/import/imageFile'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { makeProject } from '@/test/fixtures'
 import { rectangleWalls } from '@/test/plan'
 import { samplePlanImage } from '@/test/planImage'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 vi.mock('@/features/editor/canvas2d/PlanCanvas', () => ({
   PlanCanvas: () => <div data-testid="plan-canvas" />,
@@ -28,8 +28,8 @@ vi.mock('@/features/editor/import/imageFile', async (importOriginal) => ({
   underlayDataUrl: vi.fn(() => 'data:image/webp;base64,AAAA'),
 }))
 
-function renderShell(data: Partial<ProjectData> = {}, promptSetup = false) {
-  const project = makeProject({ id: 'p1', data: { ...createEmptyProjectData('m'), ...data } })
+function renderShell(data: Partial<PlanData> = {}, promptSetup = false) {
+  const project = makeProject({ id: 'p1', data: singleFloorData(data) })
   const store: EditorStoreApi = createEditorStore(project, { promptSetup })
   const router = createMemoryRouter(
     [

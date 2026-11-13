@@ -8,7 +8,7 @@ import {
   type Point,
 } from '@/features/editor/utils/geometry'
 import { pointAlongWall, wallLength, wallNormal, wallPieces } from '@/features/editor/utils/walls'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 /**
  * Walkthrough collisions on the plan: walls are thick segments the camera
@@ -24,7 +24,7 @@ export interface Obstacle {
   normal: Point
 }
 
-export function walkObstacles(data: Pick<ProjectData, 'walls' | 'doors'>): Obstacle[] {
+export function walkObstacles(data: Pick<PlanData, 'walls' | 'doors'>): Obstacle[] {
   const doorsByWall = new Map<string, { offset: number; width: number }[]>()
   for (const door of data.doors) {
     const list = doorsByWall.get(door.wallId) ?? []

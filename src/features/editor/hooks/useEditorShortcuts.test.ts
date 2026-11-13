@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { createEditorStore } from '@/features/editor/store/editorStore'
 import { handleEditorShortcut } from '@/features/editor/hooks/useEditorShortcuts'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { makeProject } from '@/test/fixtures'
 import { door, furniture, rectangleWalls } from '@/test/plan'
 
 function setup() {
   const store = createEditorStore(
     makeProject({
-      data: {
-        ...createEmptyProjectData('m'),
+      data: singleFloorData({
         walls: rectangleWalls('r', 0, 0, 4, 3),
         doors: [door('d', 'r-top', 2)],
         furniture: [furniture('chair', 'armchair', 2, 1.5)],
-      },
+      }),
     }),
   )
   const press = (key: string, init: KeyboardEventInit = {}) => {
@@ -111,6 +110,18 @@ describe('editor shortcuts', () => {
     expect(store.getState().data.doors[0]).toMatchObject({ hinge: 'start', side: 'right' })
     press('F', { shiftKey: true })
     expect(store.getState().data.doors[0]).toMatchObject({ hinge: 'end', side: 'right' })
+  })
+
+  it('goes up and down floors with Page Up and Page Down', () => {
+    const { store, press } = setup()
+    const ground = store.getState().floorId
+    const upper = store.getState().addFloor() ?? ''
+    expect(press('PageDown').defaultPrevented).toBe(true)
+    expect(store.getState().floorId).toBe(ground)
+    press('PageDown') // already at the bottom
+    expect(store.getState().floorId).toBe(ground)
+    press('PageUp')
+    expect(store.getState().floorId).toBe(upper)
   })
 
   it('ignores drawing tools and 2D zoom in the 3D view', () => {

@@ -1,6 +1,6 @@
 import { Component, useRef, useState, type ReactNode } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { Camera, Maximize, Moon, MousePointer2, Sun, TriangleAlert } from 'lucide-react'
+import { Building2, Camera, Maximize, Moon, MousePointer2, Sun, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useEditorStore, useEditorStoreApi } from '@/features/editor/store/context'
@@ -118,6 +118,8 @@ export default function View3D() {
   const api = useEditorStoreApi()
   const viewMode = useEditorStore((state) => state.viewMode)
   const timeOfDay = useEditorStore((state) => state.settings.timeOfDay)
+  const upperFloors = useEditorStore((state) => state.settings.upperFloors)
+  const multiFloor = useEditorStore((state) => state.document.floors.length > 1)
   const [resetKey, setResetKey] = useState(0)
   const [locked, setLocked] = useState(false)
   const [walking, setWalking] = useState(false)
@@ -188,6 +190,17 @@ export default function View3D() {
         >
           <Moon />
         </OverlayButton>
+        {!walk && multiFloor ? (
+          <OverlayButton
+            label="Show floors above"
+            pressed={upperFloors}
+            onClick={() => {
+              api.getState().setSettings({ upperFloors: !upperFloors })
+            }}
+          >
+            <Building2 />
+          </OverlayButton>
+        ) : null}
         {!walk ? (
           <OverlayButton
             label="Reset view"

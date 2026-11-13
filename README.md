@@ -5,9 +5,11 @@
 Free, browser-based 2D/3D floor plan and interior design tool, built with React, Vite and
 TypeScript. **No backend and no accounts:** projects are saved in the browser's IndexedDB.
 
-> **Status: Phase 3 (furniture and 3D).** Draw walls, doors and windows; furnish rooms from a
-> 30-item library; choose wall, floor and furniture materials; view and walk through the plan in
-> 3D (day or night); export the plan as PNG or a true-scale PDF and the 3D view as PNG up to 4K.
+> **Status: Phase 3 (furniture and 3D) plus extras.** Draw walls, doors and windows on several
+> floors inside a set home size; furnish rooms from a 30-item library (plus stairs); choose wall,
+> floor and furniture materials; view and walk through the plan in 3D (day or night); build a
+> plan from a floor plan image (read in the browser, or by Claude with your own API key); get a
+> cost estimate; export the plan as PNG or a true-scale PDF and the 3D view as PNG up to 4K.
 > Sharing, the gallery and templates come in Phase 4.
 
 ## Requirements
@@ -56,10 +58,16 @@ npm run dev    # http://localhost:5173
   too (malformed records are skipped, not crashed on).
 - Schema changes: bump `DB_VERSION` in `src/lib/storage/db.ts` and add a migration step in
   `upgrade`. Fields added later get schema defaults when older records are read (door
-  `hinge`/`side`, the home size `boundary`, the tracing image `underlay`), so those needed no
-  migration.
+  `hinge`/`side`, the home size `boundary`, the tracing image `underlay`, prices `costs`), and
+  plans saved before multi-floor support (one floor's walls etc. at the top level) become a
+  single "Ground floor" as they're read, so none of these needed a database migration.
+- A project is `{ unit, boundary, floors: [...], costs }`; each floor has its own walls, rooms,
+  doors, windows, furniture and tracing image. The home size and unit are shared by all floors.
 - An imported floor plan image is stored inside its project record as a compressed data URL
   (at most 2000 px, WebP or JPEG; capped at 6 MB).
+- An Anthropic API key entered for reading plans with Claude is kept only in this browser:
+  for the tab (sessionStorage) or, if "Remember on this device" is ticked, in localStorage. It's
+  sent only to `api.anthropic.com`, and never saved with projects.
 
 ## The 2D editor
 
@@ -88,10 +96,39 @@ shown on the plan as a dashed outline with its dimensions, and the area outside 
 - Change or remove it under **Home size** in the properties panel (with nothing selected). A
   size smaller than what's already drawn is refused. You can skip it and draw anywhere.
 
+### Floors
+
+The floor switcher (next to the project name) lists the floors, top floor first. **Add floor on
+top** starts an empty floor; **Copy this floor on top** copies the walls, doors, windows and room
+names (not furniture). Floors can be renamed and deleted (with undo). Page Up / Page Down move
+between floors.
+
+- In 2D the floor below is shown faintly, and its walls are snap targets, so upper walls line up.
+- In 3D floors are stacked; each storey is as tall as its tallest wall. Floors above the one
+  being edited are hidden so it can be seen; **Show floors above** in the 3D toolbar shows the
+  whole building. Clicking something on another floor switches to it. The walkthrough is on the
+  active floor.
+- Undo and redo return to the floor where the change was made.
+- PDF export can include every floor, one page each, at the same scale and position.
+- The library has a **Straight staircase** (Stairs), one storey tall.
+
+### Cost estimate
+
+**Cost** (toolbar) or **Cost estimate** in the properties panel prices the plan:
+
+- Walls by built area (doors and windows taken out), wall finishes on both sides by material
+  (paint when none is set), flooring by room area and material, doors by type, windows by area,
+  and each piece of furniture. Prices are per m² or per item.
+- The default prices are rough examples in US dollars. Change any unit price, the currency and
+  the contingency (10% by default); custom prices are saved with the project (undoable), and
+  **Reset prices** brings back the defaults. The currency changes the label only, not the
+  numbers.
+- All floors or just the active one; **Download CSV** for a spreadsheet.
+
 ### Importing a floor plan image
 
-**Import** (toolbar, or from the home size dialog) reads a floor plan picture (PNG, JPG, WebP)
-in the browser; nothing is uploaded anywhere:
+**Import** (toolbar, or from the home size dialog) reads a floor plan picture (PNG, JPG, WebP).
+By default it's read in the browser and nothing is uploaded anywhere:
 
 1. Walls, doors and windows are detected and drawn over the image for review.
 2. Enter the real outer size written on the plan (the depth is estimated from the width).
@@ -104,9 +141,29 @@ in the browser; nothing is uploaded anywhere:
 Detection works on plans whose walls are solid dark bands running horizontally and vertically
 (the usual architectural style); windows are recognised by lines drawn across a wall gap and
 doors by their swing arc. Coloured dimension lines, text, logos and north arrows are ignored.
-It can't read text (room names, written dimensions), angled or curved walls, walls drawn only
-as outlines, PDFs, or photos taken at an angle; anything missed can be fixed by hand over the
-image.
+In-browser detection can't read text (room names, written dimensions), angled or curved walls,
+walls drawn only as outlines, PDFs, or photos taken at an angle; anything missed can be fixed by
+hand over the image.
+
+#### Reading the plan with Claude
+
+Choose **Read the walls with → Claude** to have Claude (Anthropic's model, through its vision
+input) read the image instead. It also reads room names and the dimensions written on the plan,
+handles photos and hand-drawn plans, and fills in the size. You need your own Anthropic API key;
+the image is sent from the browser straight to the Anthropic API with it (there's no server in
+between) and the request uses your API credits.
+
+- Model `claude-opus-5-5` with adaptive thinking (effort `high`), structured output (a JSON
+  schema of walls, doors, windows, rooms and the outline), streamed so progress shows and it
+  can be stopped. Server-side refusal fallback (`fallbacks: "default"`) is on: if the model
+  declines for policy reasons, the API retries on its default fallback model.
+- The answer is checked and cleaned up before use: nearly straight walls are squared up, nearly
+  equal lines and corners merged, ends joined to the walls they nearly touch, doors and windows
+  put on their nearest wall, everything rounded to 5 cm inside the home's size. It's then scaled
+  to the size you confirm.
+- Claude's room names are also applied when you create the plan from the in-browser reading.
+- Errors (rejected key, rate limits, network problems, declined or unreadable answers) are
+  explained in the dialog. The SDK and this code load only when Claude is used.
 
 ### Furniture
 
@@ -145,17 +202,19 @@ to download.
 
 ### Export and thumbnails
 
-- **Export → Plan as PNG or PDF**: PNG at 100 or 200 px/m; or a PDF on A4, A3 or Letter, drawn
-  at the largest standard architectural scale that fits (1:20, 1:50, 1:100, …) with a scale bar,
-  so it can be measured when printed at 100%. Furniture and wall lengths are optional.
+- **Export → Plan as PNG or PDF**: PNG at 100 or 200 px/m (the floor being edited); or a PDF on
+  A4, A3 or Letter, drawn at the largest standard architectural scale that fits (1:20, 1:50,
+  1:100, …) with a scale bar, so it can be measured when printed at 100%, with one page per
+  floor if you like. Furniture and wall lengths are optional.
 - **Export → 3D snapshot**: PNG at Full HD, QHD or 4K from the current 3D camera.
 - **Thumbnails**: every save also stores a small image of the plan (WebP), shown on the
   dashboard.
 
 How it fits together (`src/features/editor/`):
 
-- **`store/`**: one Zustand store per open project holds the plan (`data`), selection, tool
-  and viewport. Every plan change is one undo step; a drag is recorded as a single step
+- **`store/`**: one Zustand store per open project holds the project (`document`, all floors),
+  the active floor (`floorId`) and its plan (`data`, a view of that floor that every editing
+  tool works on), selection, tool and viewport. Every plan change is one undo step; a drag is recorded as a single step
   (`beginGesture`/`endGesture`). After each change rooms are re-detected (keeping their names)
   and doors/windows are kept within their walls.
 - **`utils/`**: pure, unit-tested geometry: units and length parsing (m / ft-in), snapping
@@ -185,6 +244,11 @@ How it fits together (`src/features/editor/`):
   radii). `buildImportedPlan` scales the result to the real size, decides which gaps are
   doors, windows or open passages, merges wall pieces and rounds to 5 cm. Images are
   analysed at up to 1600 px (~130 ms) and stored, compressed, in the project.
+- **`import/visionPlan` and `import/claudeVision`**: reading a plan with Claude: the prompt
+  and JSON schema, checking and cleaning up the answer (pure, unit-tested), and the request via
+  the official SDK (`@anthropic-ai/sdk`, lazy-loaded).
+- **`costs/`**: the cost estimate (quantities from the plan, default prices, CSV), pure.
+- **`utils/floors`**: storey heights and elevations, room geometry of inactive floors.
 - **`utils/boundary`**: the home's outer size: placement, clamping and the check that every
   edit stays inside (run on each change; only changed walls and furniture are checked).
 

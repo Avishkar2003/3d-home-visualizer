@@ -13,6 +13,7 @@ export const CATALOG_CATEGORIES = [
   { id: 'bathroom', label: 'Bathroom' },
   { id: 'office', label: 'Office' },
   { id: 'decor', label: 'Decor & lighting' },
+  { id: 'stairs', label: 'Stairs' },
 ] as const
 
 export type CatalogCategoryId = (typeof CATALOG_CATEGORIES)[number]['id']

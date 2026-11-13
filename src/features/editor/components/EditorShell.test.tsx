@@ -9,7 +9,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { EditorShell } from '@/features/editor/components/EditorShell'
 import { createEditorStore, type EditorStoreApi } from '@/features/editor/store/editorStore'
 import { EditorStoreProvider } from '@/features/editor/store/EditorStoreProvider'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { saveProjectData } from '@/lib/projects/repository'
 import { makeProject } from '@/test/fixtures'
 import { door, furniture, rectangleWalls } from '@/test/plan'
@@ -27,12 +27,11 @@ function renderShell() {
   const project = makeProject({
     id: 'p1',
     title: 'Lake house',
-    data: {
-      ...createEmptyProjectData('m'),
+    data: singleFloorData({
       walls: rectangleWalls('r', 0, 0, 4, 3),
       doors: [door('d1', 'r-top', 2)],
       furniture: [furniture('f1', 'armchair', 2, 1.5)],
-    },
+    }),
   })
   const store: EditorStoreApi = createEditorStore(project)
   const router = createMemoryRouter(
@@ -150,7 +149,7 @@ describe('EditorShell', () => {
     })
 
     // No canvas in jsdom, so no thumbnail: the stored one is left alone.
-    expect(saveProjectData).toHaveBeenCalledWith('p1', store.getState().data, {
+    expect(saveProjectData).toHaveBeenCalledWith('p1', store.getState().document, {
       thumbnailUrl: undefined,
     })
     expect(screen.getByText('Saved')).toBeInTheDocument()

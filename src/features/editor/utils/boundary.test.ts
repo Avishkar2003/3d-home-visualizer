@@ -1,3 +1,4 @@
+import { makePlan } from '@/test/fixtures'
 import { describe, expect, it } from 'vitest'
 import {
   boundaryGuides,
@@ -10,8 +11,7 @@ import {
   placeBoundary,
   staysInside,
 } from '@/features/editor/utils/boundary'
-import { createEmptyProjectData } from '@/lib/projects/factory'
-import type { Boundary, FurnitureItem, ProjectData, Wall } from '@/types/project'
+import type { Boundary, FurnitureItem, PlanData, Wall } from '@/types/project'
 
 const HOME: Boundary = { x: 0, y: 0, width: 10, depth: 8 }
 
@@ -32,8 +32,8 @@ function item(id: string, x: number, y: number): FurnitureItem {
   }
 }
 
-function plan(patch: Partial<ProjectData>): ProjectData {
-  return { ...createEmptyProjectData('m'), ...patch }
+function plan(patch: Partial<PlanData>): PlanData {
+  return makePlan({ ...patch })
 }
 
 describe('parseHomeLength', () => {

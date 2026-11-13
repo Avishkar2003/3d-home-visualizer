@@ -18,7 +18,7 @@ import {
 import { openingSegment } from '@/features/editor/utils/openings'
 import type { DetectedRoom } from '@/features/editor/utils/roomDetection'
 import { wallEnd, wallStart, type WallEnd } from '@/features/editor/utils/walls'
-import type { ProjectData, Wall } from '@/types/project'
+import type { PlanData, Wall } from '@/types/project'
 
 export type HitTarget =
   | { kind: 'endpoint'; wallId: string; end: WallEnd }
@@ -31,7 +31,7 @@ export type HitTarget =
   | { kind: 'room'; id: string }
 
 export interface HitTestInput {
-  data: ProjectData
+  data: PlanData
   roomShapes: ReadonlyMap<string, DetectedRoom>
   point: Point
   /** Extra pick radius in meters (screen pixels ÷ zoom scale). */
@@ -131,7 +131,7 @@ export function hitTest({
 }
 
 /** IDs of walls touching the rectangle and doors/windows/furniture whose centre lies in it. */
-export function idsInRect(rect: Rect, data: ProjectData): string[] {
+export function idsInRect(rect: Rect, data: PlanData): string[] {
   const ids: string[] = []
   const wallsById = new Map(data.walls.map((wall) => [wall.id, wall]))
   for (const wall of data.walls) {

@@ -7,7 +7,7 @@ import {
   wallNormal,
   wallStart,
 } from '@/features/editor/utils/walls'
-import type { Door, DoorHinge, DoorSide, ProjectData, Wall, WindowOpening } from '@/types/project'
+import type { Door, DoorHinge, DoorSide, PlanData, Wall, WindowOpening } from '@/types/project'
 
 /**
  * Doors and windows live on a wall: `offset` is the distance in meters from the
@@ -111,7 +111,7 @@ export function findOpeningPlacement(
  * Drops openings whose wall is gone or now too short, and keeps the rest fully
  * on their walls. Returns the same arrays when nothing changed.
  */
-export function normalizeOpenings(data: Pick<ProjectData, 'walls' | 'doors' | 'windows'>): {
+export function normalizeOpenings(data: Pick<PlanData, 'walls' | 'doors' | 'windows'>): {
   doors: Door[]
   windows: WindowOpening[]
 } {

@@ -12,19 +12,16 @@ import {
 } from '@/features/editor/store/selectors'
 import type { EntityPrefix } from '@/features/editor/utils/ids'
 import { DEFAULT_GRID_SIZE } from '@/features/editor/utils/units'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { makeProject } from '@/test/fixtures'
 import { door, furniture, rectangleWalls } from '@/test/plan'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 let counter = 0
 const makeId = (prefix: EntityPrefix) => `${prefix}-${++counter}`
 
-function storeWith(data: Partial<ProjectData> = {}): EditorStoreApi {
-  return createEditorStore(
-    makeProject({ id: 'p1', data: { ...createEmptyProjectData('m'), ...data } }),
-    { makeId },
-  )
+function storeWith(data: Partial<PlanData> = {}): EditorStoreApi {
+  return createEditorStore(makeProject({ id: 'p1', data: singleFloorData(data) }), { makeId })
 }
 
 /** Draws a closed rectangle with the wall tool, clockwise from (x, y). */
@@ -569,7 +566,7 @@ describe('home boundary', () => {
     const empty = makeProject({ id: 'p1' })
     expect(createEditorStore(empty, { makeId, promptSetup: true }).getState().dialog).toBe('home')
     expect(createEditorStore(empty, { makeId }).getState().dialog).toBeNull()
-    const sized = makeProject({ data: { ...createEmptyProjectData('m'), boundary: HOME } })
+    const sized = makeProject({ data: singleFloorData({ boundary: HOME }) })
     expect(createEditorStore(sized, { makeId, promptSetup: true }).getState().dialog).toBeNull()
   })
 
@@ -708,5 +705,107 @@ describe('importing a plan', () => {
     // The image's centre (5, 4) lands in the middle of the canvas.
     expect(5 * viewport.scale + viewport.x).toBeCloseTo(500)
     expect(4 * viewport.scale + viewport.y).toBeCloseTo(400)
+  })
+})
+
+describe('floors', () => {
+  function twoFloorStore() {
+    const store = storeWith({ walls: rectangleWalls('r', 0, 0, 6, 4) })
+    store.getState().addFloor()
+    return store
+  }
+
+  it('starts on the ground floor and keeps the project in sync with edits', () => {
+    const store = storeWith()
+    expect(store.getState().document.floors.map((f) => f.name)).toEqual(['Ground floor'])
+    drawRectangle(store, 0, 0, 4, 3)
+    expect(store.getState().document.floors[0]?.walls).toBe(store.getState().data.walls)
+  })
+
+  it('adds an empty floor on top and switches to it, as one undo step', () => {
+    const store = twoFloorStore()
+    const { document, floorId, data } = store.getState()
+    expect(document.floors.map((f) => f.name)).toEqual(['Ground floor', 'First floor'])
+    expect(floorId).toBe(document.floors[1]?.id)
+    expect(data.walls).toHaveLength(0)
+    store.getState().undo()
+    expect(store.getState().document.floors).toHaveLength(1)
+    expect(store.getState().data.walls).toHaveLength(4)
+  })
+
+  it('switches floors without an undo step, clearing the selection', () => {
+    const store = twoFloorStore()
+    const ground = store.getState().document.floors[0]?.id ?? ''
+    const pastBefore = store.getState().past.length
+    store.getState().setActiveFloor(ground)
+    store.getState().selectAll()
+    expect(store.getState().data.walls).toHaveLength(4)
+    store.getState().setActiveFloor(store.getState().document.floors[1]?.id ?? '')
+    expect(store.getState().selection).toEqual([])
+    expect(store.getState().past).toHaveLength(pastBefore)
+  })
+
+  it('edits only the active floor and undoes on the floor where the change was made', () => {
+    const store = twoFloorStore()
+    drawRectangle(store, 1, 1, 2, 2)
+    const upper = store.getState().floorId
+    const ground = store.getState().document.floors[0]?.id ?? ''
+    expect(store.getState().document.floors[0]?.walls).toHaveLength(4)
+    expect(store.getState().document.floors[1]?.walls).toHaveLength(4)
+
+    store.getState().setActiveFloor(ground)
+    store.getState().undo() // the last wall drawn upstairs
+    expect(store.getState().floorId).toBe(upper)
+    expect(store.getState().data.walls).toHaveLength(3)
+    store.getState().redo()
+    expect(store.getState().data.walls).toHaveLength(4)
+  })
+
+  it('copies a floor’s walls, openings and room names with new IDs', () => {
+    const store = storeWith({
+      walls: rectangleWalls('r', 0, 0, 6, 4),
+      doors: [door('d1', 'r-top', 2)],
+    })
+    store.getState().renameRoom(store.getState().data.rooms[0]?.id ?? '', 'Hall')
+    store.getState().duplicateFloor()
+    const { data, document } = store.getState()
+    expect(document.floors).toHaveLength(2)
+    expect(data.walls).toHaveLength(4)
+    expect(data.walls[0]?.id).not.toBe(document.floors[0]?.walls[0]?.id)
+    expect(data.doors[0]?.wallId).toBe(data.walls[0]?.id)
+    expect(data.rooms[0]?.label).toBe('Hall')
+    expect(data.furniture).toEqual([])
+  })
+
+  it('renames floors and deletes them, but never the last one', () => {
+    const store = twoFloorStore()
+    const upper = store.getState().floorId
+    store.getState().renameFloor(upper, '  Attic  ')
+    expect(store.getState().document.floors[1]?.name).toBe('Attic')
+    store.getState().renameFloor(upper, '   ')
+    expect(store.getState().document.floors[1]?.name).toBe('Attic')
+
+    store.getState().deleteFloor(upper)
+    expect(store.getState().document.floors).toHaveLength(1)
+    expect(store.getState().data.walls).toHaveLength(4)
+    store.getState().deleteFloor(store.getState().floorId)
+    expect(store.getState().document.floors).toHaveLength(1)
+  })
+
+  it('shares the home size: it has to fit every floor', () => {
+    const store = twoFloorStore()
+    // The ground floor is 6 × 4 m; the empty upper floor is active.
+    expect(store.getState().setBoundary({ x: 0, y: 0, width: 5, depth: 5 })).toBe(false)
+    expect(store.getState().setBoundary({ x: 0, y: 0, width: 8, depth: 5 })).toBe(true)
+    expect(store.getState().document.boundary).toEqual({ x: 0, y: 0, width: 8, depth: 5 })
+  })
+
+  it('saves prices with the project as an undo step', () => {
+    const store = storeWith()
+    const costs = { currency: 'EUR', rates: { 'floor.oak': 90 }, contingency: 5 }
+    store.getState().setCostSettings(costs)
+    expect(store.getState().document.costs).toEqual(costs)
+    store.getState().undo()
+    expect(store.getState().document.costs).toBeNull()
   })
 })

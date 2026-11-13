@@ -13,7 +13,11 @@ import {
 import { FieldError } from '@/components/ui/field'
 import { DimensionInput } from '@/features/editor/panels/fields/DimensionInput'
 import { useEditorStore, useEditorStoreApi } from '@/features/editor/store/context'
-import { contentBounds, parseHomeLength, placeBoundary } from '@/features/editor/utils/boundary'
+import {
+  floorsContentBounds,
+  parseHomeLength,
+  placeBoundary,
+} from '@/features/editor/utils/boundary'
 import { formatLength } from '@/features/editor/utils/units'
 
 /**
@@ -41,7 +45,7 @@ function HomeSizeForm() {
     useShallow((s) => ({
       boundary: s.data.boundary,
       unit: s.data.unit,
-      empty: s.data.walls.length === 0 && s.data.furniture.length === 0,
+      empty: s.document.floors.every((f) => f.walls.length === 0 && f.furniture.length === 0),
     })),
   )
   const [width, setWidth] = useState(() => (boundary ? formatLength(boundary.width, unit) : ''))
@@ -64,11 +68,12 @@ function HomeSizeForm() {
       setError({ field: 'depth', message: d.message })
       return
     }
-    const { data } = api.getState()
+    // The size is shared by every floor, so all of them have to fit.
+    const { data, document } = api.getState()
     const placement = placeBoundary(
       { width: w.meters, depth: d.meters },
       data.boundary,
-      contentBounds(data),
+      floorsContentBounds(document.floors),
     )
     if (!placement.ok) {
       const needed = `${formatLength(placement.needed.width, unit)} × ${formatLength(placement.needed.depth, unit)}`

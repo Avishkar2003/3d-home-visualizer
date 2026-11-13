@@ -648,4 +648,20 @@ export const CATALOG_ITEMS: readonly CatalogItem[] = [
       sphere(-0.06, 0.05, 0.78, 0.36, 0.32, 'leaf'),
     ],
   },
+  // ---- Stairs ----
+  {
+    // One storey (2.7 m) in 15 risers of 0.18 m and 0.25 m treads; the
+    // bottom step is at the front (+y). Change the height for taller storeys.
+    id: 'stairs-straight',
+    name: 'Straight staircase',
+    category: 'stairs',
+    width: 1,
+    depth: 3.75,
+    height: 2.7,
+    tags: ['stairs', 'staircase', 'steps', 'upstairs', 'floor'],
+    defaultColor: '#c8a27a',
+    parts: Array.from({ length: 15 }, (_, step) =>
+      box(0, 1.75 - step * 0.25, 0, 1, 0.25, (step + 1) * 0.18, 'primary'),
+    ),
+  },
 ]

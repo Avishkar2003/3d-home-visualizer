@@ -1,7 +1,8 @@
-import { ImageUp } from 'lucide-react'
+import { Calculator, ImageUp } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { DEFAULT_CURRENCY, estimateCost, formatMoney } from '@/features/editor/costs/estimate'
 import { CheckboxField } from '@/features/editor/panels/fields/CheckboxField'
 import { SegmentedControl } from '@/features/editor/panels/fields/SegmentedControl'
 import { Section } from '@/features/editor/panels/properties/Section'
@@ -53,6 +54,38 @@ function HomeSection() {
           Import plan…
         </Button>
       </div>
+    </Section>
+  )
+}
+
+/** The estimated cost of the whole home, with a way into the details. */
+function CostSection() {
+  const api = useEditorStoreApi()
+  const { floors, costs } = useEditorStore(
+    useShallow((s) => ({ floors: s.document.floors, costs: s.document.costs })),
+  )
+  const estimate = estimateCost(floors, costs)
+  return (
+    <Section title="Cost estimate">
+      <p className="text-sm">
+        {estimate.lines.length > 0 ? (
+          <span className="text-lg font-semibold tabular-nums">
+            {formatMoney(estimate.total, costs?.currency ?? DEFAULT_CURRENCY)}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Nothing to price yet.</span>
+        )}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          api.getState().openDialog('costs')
+        }}
+      >
+        <Calculator data-icon="inline-start" />
+        Details and prices…
+      </Button>
     </Section>
   )
 }
@@ -150,6 +183,7 @@ export function PlanSummary() {
         </p>
       </Section>
       <HomeSection />
+      <CostSection />
       <UnderlaySection />
       <Section title="Shortcuts">
         <ul className="space-y-1.5 text-xs">

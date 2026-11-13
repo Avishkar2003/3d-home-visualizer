@@ -19,7 +19,7 @@ import {
   walkObstacles,
 } from '@/features/editor/view3d/walk/collision'
 import { isTypingTarget } from '@/lib/dom'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 /** Scratch vector for the walk loop (avoids allocating every frame). */
 const forward = new Vector3()
@@ -42,8 +42,15 @@ function setFov(camera: unknown, fov: number) {
   }
 }
 
+interface OrbitRigProps {
+  bounds: SceneBounds
+  resetKey: number
+  /** Floor level of the active floor: the camera orbits around it. */
+  focusHeight: number
+}
+
 /** Orbit around the plan. Frames it on mount and whenever `resetKey` changes. */
-export function OrbitRig({ bounds, resetKey }: { bounds: SceneBounds; resetKey: number }) {
+export function OrbitRig({ bounds, resetKey, focusHeight }: OrbitRigProps) {
   // The camera is read from the store when needed (not captured during render),
   // because it is mutated imperatively.
   const get = useThree((state) => state.get)
@@ -55,14 +62,35 @@ export function OrbitRig({ bounds, resetKey }: { bounds: SceneBounds; resetKey: 
     setFov(camera, ORBIT_FOV)
     camera.near = 0.05
     camera.far = radius * 40 + 500
-    camera.position.set(center.x + radius * 0.9, radius * 1.25 + 2, center.y + radius * 1.5)
+    camera.position.set(
+      center.x + radius * 0.9,
+      focusHeight + radius * 1.25 + 2,
+      center.y + radius * 1.5,
+    )
     camera.updateProjectionMatrix()
-    controls.current?.target.set(center.x, 0, center.y)
+    controls.current?.target.set(center.x, focusHeight, center.y)
     controls.current?.update()
   })
   useEffect(() => {
     frame()
   }, [resetKey])
+
+  // Switching floors raises or lowers the view by the difference in height.
+  const lastFocus = useRef(focusHeight)
+  const refocus = useEffectEvent(() => {
+    const shift = focusHeight - lastFocus.current
+    lastFocus.current = focusHeight
+    const target = controls.current?.target
+    if (shift === 0 || !target) return
+    const { camera } = get()
+    camera.position.setY(camera.position.y + shift)
+    target.set(target.x, target.y + shift, target.z)
+    controls.current?.update()
+    get().invalidate()
+  })
+  useEffect(() => {
+    refocus()
+  }, [focusHeight])
 
   return (
     <OrbitControls
@@ -78,7 +106,9 @@ export function OrbitRig({ bounds, resetKey }: { bounds: SceneBounds; resetKey: 
 }
 
 interface WalkRigProps {
-  data: ProjectData
+  data: PlanData
+  /** Floor level of the floor being walked (meters). */
+  elevation: number
   roomShapes: ReadonlyMap<string, DetectedRoom>
   bounds: SceneBounds
   /** Filled in by the rig: captures the mouse (call from a click handler). */
@@ -101,7 +131,14 @@ const MOVE_KEYS: Record<string, [number, number]> = {
  * First-person walkthrough: mouse look (pointer lock, or dragging when the
  * browser won't capture the mouse), WASD/arrows to move, Shift to run.
  */
-export function WalkRig({ data, roomShapes, bounds, lockRequestRef, onLockChange }: WalkRigProps) {
+export function WalkRig({
+  data,
+  elevation,
+  roomShapes,
+  bounds,
+  lockRequestRef,
+  onLockChange,
+}: WalkRigProps) {
   const get = useThree((state) => state.get)
   const pressed = useRef(new Set<string>())
   const obstacles = useMemo(
@@ -117,7 +154,7 @@ export function WalkRig({ data, roomShapes, bounds, lockRequestRef, onLockChange
     const { camera } = get()
     setFov(camera, WALK_FOV)
     camera.near = 0.05
-    camera.position.set(start.x, EYE_HEIGHT, start.y)
+    camera.position.set(start.x, elevation + EYE_HEIGHT, start.y)
     // Face the most open direction (the camera looks down −Z at yaw 0).
     const view = mostOpenDirection(start, obstacles)
     camera.rotation.set(0, Math.atan2(-view.x, -view.y), 0, 'YXZ')
@@ -254,7 +291,7 @@ export function WalkRig({ data, roomShapes, bounds, lockRequestRef, onLockChange
       obstacles,
       BODY_RADIUS,
     )
-    camera.position.set(next.x, EYE_HEIGHT, next.y)
+    camera.position.set(next.x, elevation + EYE_HEIGHT, next.y)
   })
 
   return null

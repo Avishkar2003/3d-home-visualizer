@@ -17,9 +17,9 @@ import { nth } from '@/test/fixtures'
 const TOLERANCE = 0.005
 
 describe('catalog', () => {
-  it('has 30 items with unique IDs in known categories', () => {
-    expect(CATALOG_ITEMS).toHaveLength(30)
-    expect(new Set(CATALOG_ITEMS.map((item) => item.id)).size).toBe(30)
+  it('has 31 items (30 furniture items and a staircase) with unique IDs in known categories', () => {
+    expect(CATALOG_ITEMS).toHaveLength(31)
+    expect(new Set(CATALOG_ITEMS.map((item) => item.id)).size).toBe(31)
     const categories = new Set<string>(CATALOG_CATEGORIES.map((c) => c.id))
     for (const item of CATALOG_ITEMS) expect(categories.has(item.category)).toBe(true)
     for (const category of categories) {
@@ -84,7 +84,7 @@ describe('searchCatalog', () => {
   it('filters by category', () => {
     const office = searchCatalog('', 'office')
     expect(office.map((item) => item.id)).toEqual(['desk', 'office-chair'])
-    expect(searchCatalog('', null)).toHaveLength(30)
+    expect(searchCatalog('', null)).toHaveLength(31)
   })
 })
 

@@ -2,7 +2,7 @@ import { furnitureCorners, sizeOf } from '@/features/editor/utils/furniture'
 import { boundsOf, type Point, type Rect } from '@/features/editor/utils/geometry'
 import { formatLength, parseLength } from '@/features/editor/utils/units'
 import { wallEnd, wallStart } from '@/features/editor/utils/walls'
-import type { Boundary, FurnitureItem, ProjectData, Unit, Wall } from '@/types/project'
+import type { Boundary, Floor, FurnitureItem, PlanData, Unit, Wall } from '@/types/project'
 
 /**
  * The home's outer size ("boundary"): a rectangle on the plan that wall
@@ -125,9 +125,31 @@ export function furniturePoints(item: FurnitureItem): Point[] {
 }
 
 /** Everything on the plan that has to fit inside the home, or null if it's empty. */
-export function contentBounds(data: Pick<ProjectData, 'walls' | 'furniture'>): Rect | null {
+export function contentBounds(data: Pick<PlanData, 'walls' | 'furniture'>): Rect | null {
   const points = [...data.walls.flatMap(wallPoints), ...data.furniture.flatMap(furniturePoints)]
   return points.length > 0 ? boundsOf(points) : null
+}
+
+/** Everything drawn on any of these floors, or null if they're all empty. */
+export function floorsContentBounds(
+  floors: readonly Pick<Floor, 'walls' | 'furniture'>[],
+): Rect | null {
+  return contentBounds({
+    walls: floors.flatMap((f) => f.walls),
+    furniture: floors.flatMap((f) => f.furniture),
+  })
+}
+
+/** Whether everything on these floors is inside the boundary. */
+export function floorsFit(
+  floors: readonly Pick<Floor, 'walls' | 'furniture'>[],
+  boundary: Boundary,
+): boolean {
+  return floors.every(
+    (floor) =>
+      floor.walls.every((w) => wallPoints(w).every((p) => isInsideBoundary(p, boundary))) &&
+      floor.furniture.every((f) => furniturePoints(f).every((p) => isInsideBoundary(p, boundary))),
+  )
 }
 
 export type BoundaryPlacement =
@@ -175,7 +197,7 @@ export function placeBoundary(
  * that changed (or everything, if the boundary itself changed) are checked,
  * so the check is cheap during drags.
  */
-export function staysInside(next: ProjectData, previous: ProjectData): boolean {
+export function staysInside(next: PlanData, previous: PlanData): boolean {
   const boundary = next.boundary
   if (!boundary) return true
   const checkAll = boundary !== previous.boundary

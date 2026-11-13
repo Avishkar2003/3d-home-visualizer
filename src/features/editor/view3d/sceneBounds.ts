@@ -1,7 +1,7 @@
 import { furnitureCorners, sizeOf } from '@/features/editor/utils/furniture'
 import { boundsOf, type Point } from '@/features/editor/utils/geometry'
 import { wallEnd, wallStart } from '@/features/editor/utils/walls'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 export interface SceneBounds {
   center: Point
@@ -12,7 +12,7 @@ export interface SceneBounds {
 const EMPTY: SceneBounds = { center: { x: 0, y: 0 }, radius: 6 }
 
 /** Extent of walls and furniture on the plan, for framing the camera and shadows. */
-export function sceneBounds(data: Pick<ProjectData, 'walls' | 'furniture'>): SceneBounds {
+export function sceneBounds(data: Pick<PlanData, 'walls' | 'furniture'>): SceneBounds {
   const points = [
     ...data.walls.flatMap((w) => [wallStart(w), wallEnd(w)]),
     ...data.furniture.flatMap((f) => furnitureCorners(f, sizeOf(f))),

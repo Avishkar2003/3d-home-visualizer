@@ -23,7 +23,11 @@ import {
   WINDOW_DEFAULTS,
 } from '@/features/editor/constants'
 import type { EditorStore, EditorStoreApi, Viewport } from '@/features/editor/store/editorStore'
-import { selectHandleFurnitureId, selectHandleWallId } from '@/features/editor/store/selectors'
+import {
+  selectFloorBelow,
+  selectHandleFurnitureId,
+  selectHandleWallId,
+} from '@/features/editor/store/selectors'
 import {
   boundaryGuides,
   clampToBoundary,
@@ -201,19 +205,21 @@ export function useCanvasInteraction(
     { exclude, keepInside = true }: { exclude?: ReadonlySet<string>; keepInside?: boolean } = {},
   ): SnapResult => {
     const { boundary } = state.data
-    const snap = snapPoint(
-      world,
-      boundary ? [...state.data.walls, ...boundaryGuides(boundary)] : state.data.walls,
-      {
-        gridSize: state.settings.gridSize,
-        snapToGrid: state.settings.snapToGrid,
-        snapToObjects: state.settings.snapToObjects,
-        tolerance: SNAP_RADIUS_PX / state.viewport.scale,
-        anchor,
-        constrainAngle: shift && anchor !== null,
-        ...(exclude ? { excludeWallIds: exclude } : {}),
-      },
-    )
+    // Snap to this floor's walls, the home's edges and the walls of the floor below.
+    const below = selectFloorBelow(state)?.walls ?? []
+    const targets =
+      boundary || below.length > 0
+        ? [...state.data.walls, ...(boundary ? boundaryGuides(boundary) : []), ...below]
+        : state.data.walls
+    const snap = snapPoint(world, targets, {
+      gridSize: state.settings.gridSize,
+      snapToGrid: state.settings.snapToGrid,
+      snapToObjects: state.settings.snapToObjects,
+      tolerance: SNAP_RADIUS_PX / state.viewport.scale,
+      anchor,
+      constrainAngle: shift && anchor !== null,
+      ...(exclude ? { excludeWallIds: exclude } : {}),
+    })
     if (!boundary || !keepInside) return snap
     const point = clampToBoundary(snap.point, boundary)
     return pointsEqual(point, snap.point, 1e-9) ? snap : { point, kind: 'none' }

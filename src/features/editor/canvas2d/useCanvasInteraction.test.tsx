@@ -5,11 +5,11 @@ import { useCanvasInteraction } from '@/features/editor/canvas2d/useCanvasIntera
 import { useEditorStoreApi } from '@/features/editor/store/context'
 import { createEditorStore, type EditorStoreApi } from '@/features/editor/store/editorStore'
 import { EditorStoreProvider } from '@/features/editor/store/EditorStoreProvider'
-import { createEmptyProjectData } from '@/lib/projects/factory'
+import { singleFloorData } from '@/lib/projects/factory'
 import { makeProject } from '@/test/fixtures'
 import { FURNITURE_DRAG_TYPE, setDraggedCatalogItem } from '@/features/editor/catalog/catalogDrag'
 import { furniture, rectangleWalls } from '@/test/plan'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 /** 100 px per meter, origin at the top-left: screen (400, 300) = world (4 m, 3 m). */
 const SCALE = 100
@@ -35,8 +35,8 @@ function Surface() {
 
 let store: EditorStoreApi
 
-function setup(data: Partial<ProjectData> = {}) {
-  const project = makeProject({ data: { ...createEmptyProjectData('m'), ...data } })
+function setup(data: Partial<PlanData> = {}) {
+  const project = makeProject({ data: singleFloorData(data) })
   store = createEditorStore(project)
   store.getState().setViewport({ x: 0, y: 0, scale: SCALE })
   render(
@@ -144,6 +144,20 @@ describe('home boundary', () => {
     click(el, 100, 100)
     click(el, 800, 100)
     expect(store.getState().measurement?.b).toMatchObject({ x: 8, y: 1 })
+  })
+})
+
+describe('floors', () => {
+  it('snaps to the walls of the floor below while drawing upstairs', () => {
+    const el = setup({ walls: rectangleWalls('r', 1, 1, 3, 2) })
+    act(() => {
+      store.getState().addFloor()
+      store.getState().setSettings({ snapToGrid: false })
+      store.getState().setTool('wall')
+    })
+    click(el, 103, 98) // near the corner (1, 1) of the floor below
+    click(el, 397, 303) // near its corner (4, 3)
+    expect(store.getState().data.walls[0]).toMatchObject({ x1: 1, y1: 1, x2: 4, y2: 3 })
   })
 })
 

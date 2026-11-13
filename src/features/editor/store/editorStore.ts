@@ -18,9 +18,10 @@ import {
   boundaryCorners,
   clampDelta,
   fitFootprint,
+  floorsFit,
+  furniturePoints,
   staysInside,
   wallPoints,
-  furniturePoints,
 } from '@/features/editor/utils/boundary'
 import {
   FALLBACK_SIZE,
@@ -64,10 +65,15 @@ import {
   type WallEnd,
 } from '@/features/editor/utils/walls'
 import type { ImportedPlan } from '@/features/editor/import/buildImportedPlan'
+import { FLOOR_NAME_MAX_LENGTH } from '@/lib/projects/schema'
+import { defaultFloorName, emptyFloor, floorOf, planOf, withPlan } from '@/lib/projects/factory'
 import type {
   Boundary,
+  CostSettings,
   Door,
+  Floor,
   FurnitureItem,
+  PlanData,
   Project,
   ProjectData,
   Room,
@@ -89,7 +95,7 @@ export interface Viewport {
 }
 
 export type ViewMode = '2d' | '3d' | 'walk'
-export type EditorDialog = 'export' | 'snapshot' | 'home' | 'import'
+export type EditorDialog = 'export' | 'snapshot' | 'home' | 'import' | 'costs'
 export type TimeOfDay = 'day' | 'night'
 
 export interface EditorSettings {
@@ -100,6 +106,8 @@ export interface EditorSettings {
   showGrid: boolean
   /** 3D lighting. */
   timeOfDay: TimeOfDay
+  /** 3D: also show the floors above the one being edited. */
+  upperFloors: boolean
 }
 
 export interface SnapshotOptions {
@@ -156,18 +164,30 @@ export interface FurniturePatch {
   texture?: string | null
 }
 
+/** An undo step: the whole project before a change, and the floor it was made on. */
+export interface HistoryEntry {
+  document: ProjectData
+  floorId: string
+}
+
 export interface EditorState {
   projectId: string
   title: string
-  /** The persisted plan. Every change goes through history. */
-  data: ProjectData
-  /** Geometry of each room (by room ID), derived from the walls. */
+  /** The whole project (all floors) as it's saved. Every change goes through history. */
+  document: ProjectData
+  /** The floor being edited. */
+  floorId: string
+  /** The active floor's plan (a view of `document`); everything on the canvas works on this. */
+  data: PlanData
+  /** Geometry of each room (by room ID) on the active floor, derived from the walls. */
   roomShapes: ReadonlyMap<string, DetectedRoom>
 
-  past: ProjectData[]
-  future: ProjectData[]
-  /** Data at the start of an in-progress drag; non-null while dragging. */
-  gestureBase: ProjectData | null
+  past: HistoryEntry[]
+  future: HistoryEntry[]
+  /** The plan at the start of an in-progress drag; non-null while dragging. */
+  gestureBase: PlanData | null
+  /** The project at the start of the drag (what undo returns to). */
+  gestureDocument: ProjectData | null
 
   /** Increments on every data change; auto-save compares it with `savedRevision`. */
   revision: number
@@ -249,8 +269,21 @@ export interface EditorActions {
   /** Rotates selected furniture and walls (clockwise degrees) as one step. */
   rotateSelection: (degrees: number) => void
 
+  // Floors
+  /** Switches the floor being edited (not an undo step). */
+  setActiveFloor: (floorId: string) => void
+  /** Adds an empty floor on top and switches to it. */
+  addFloor: () => string | null
+  /** Copies the active floor's walls, doors, windows and room names to a new floor on top. */
+  duplicateFloor: () => string | null
+  renameFloor: (floorId: string, name: string) => void
+  /** Deletes a floor (never the last one). */
+  deleteFloor: (floorId: string) => void
+
   // Document settings
   setUnit: (unit: Unit) => void
+  /** Prices for the cost estimate (null = defaults). */
+  setCostSettings: (costs: CostSettings | null) => void
   /** Sets (or with null removes) the home's outer size. Refused if the plan doesn't fit. */
   setBoundary: (boundary: Boundary | null) => boolean
   /** Replaces the plan with one read from a floor plan image (one undo step). */
@@ -301,7 +334,7 @@ export interface CreateEditorStoreOptions {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 interface Derived {
-  data: ProjectData
+  data: PlanData
   roomShapes: ReadonlyMap<string, DetectedRoom>
 }
 
@@ -310,7 +343,7 @@ interface Derived {
  * walls and rooms are re-detected (keeping names) when walls changed.
  */
 function derive(
-  next: ProjectData,
+  next: PlanData,
   roomsBase: readonly Room[],
   reuse: Derived | null,
   makeId: (prefix: EntityPrefix) => string,
@@ -335,7 +368,7 @@ function derive(
   }
 }
 
-function allIds(data: ProjectData): Set<string> {
+function allIds(data: PlanData): Set<string> {
   return new Set([
     ...data.walls.map((w) => w.id),
     ...data.doors.map((d) => d.id),
@@ -380,7 +413,7 @@ function patchFurniture(item: FurnitureItem, patch: FurniturePatch): FurnitureIt
 }
 
 /** Corners and endpoints of everything on the plan (for framing). */
-function planPoints(data: ProjectData): Point[] {
+function planPoints(data: PlanData): Point[] {
   const points = [
     ...data.walls.flatMap((w) => [wallStart(w), wallEnd(w)]),
     ...data.furniture.flatMap((f) => furnitureCorners(f, sizeOf(f))),
@@ -397,19 +430,45 @@ function planPoints(data: ProjectData): Point[] {
   return points
 }
 
-function isEmptyPlan(data: ProjectData): boolean {
-  return data.walls.length === 0 && data.furniture.length === 0
+function isEmptyProject(data: ProjectData): boolean {
+  return data.floors.every((floor) => floor.walls.length === 0 && floor.furniture.length === 0)
 }
 
-function pruneSelection(selection: string[], data: ProjectData): string[] {
+/** A copy of a floor's structure (walls, openings, room names) with new IDs. */
+function copyFloorStructure(
+  floor: Floor,
+  id: string,
+  name: string,
+  makeId: (prefix: EntityPrefix) => string,
+): Floor {
+  const wallIds = new Map(floor.walls.map((w) => [w.id, makeId('wall')]))
+  const newWallId = (old: string) => wallIds.get(old) ?? old
+  return {
+    ...emptyFloor(id, name),
+    walls: floor.walls.map((w) => ({ ...w, id: newWallId(w.id) })),
+    doors: floor.doors.map((d) => ({ ...d, id: makeId('door'), wallId: newWallId(d.wallId) })),
+    windows: floor.windows.map((w) => ({
+      ...w,
+      id: makeId('window'),
+      wallId: newWallId(w.wallId),
+    })),
+    rooms: floor.rooms.map((r) => ({
+      ...r,
+      id: makeId('room'),
+      wallIds: r.wallIds.map(newWallId),
+    })),
+  }
+}
+
+function pruneSelection(selection: string[], data: PlanData): string[] {
   if (selection.length === 0) return selection
   const ids = allIds(data)
   const pruned = selection.filter((id) => ids.has(id))
   return pruned.length === selection.length ? selection : pruned
 }
 
-function pushPast(past: ProjectData[], data: ProjectData): ProjectData[] {
-  const next = [...past, data]
+function pushPast(past: HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
+  const next = [...past, entry]
   return next.length > HISTORY_LIMIT ? next.slice(next.length - HISTORY_LIMIT) : next
 }
 
@@ -437,11 +496,19 @@ export function createEditorStore(
   project: Project,
   { makeId = createId, promptSetup = false }: CreateEditorStoreOptions = {},
 ): EditorStoreApi {
-  const initial = derive(project.data, project.data.rooms, null, makeId)
+  const firstFloorId = (project.data.floors[0] as Floor).id
+  const initialPlan = planOf(project.data, firstFloorId)
+  const initial = derive(initialPlan, initialPlan.rooms, null, makeId)
+  const initialDocument = withPlan(project.data, firstFloorId, initial.data)
 
   return createStore<EditorStore>()((set, get) => {
-    /** Applies a change as one undoable step. */
-    const commit = (recipe: (data: ProjectData) => ProjectData) => {
+    const currentEntry = (floorId = get().floorId): HistoryEntry => ({
+      document: get().document,
+      floorId,
+    })
+
+    /** Applies a change to the active floor as one undoable step. */
+    const commit = (recipe: (data: PlanData) => PlanData) => {
       const state = get()
       if (state.gestureBase) return
       const next = recipe(state.data)
@@ -453,8 +520,9 @@ export function createEditorStore(
       const derived = derive(next, state.data.rooms, state, makeId)
       set({
         data: derived.data,
+        document: withPlan(state.document, state.floorId, derived.data),
         roomShapes: derived.roomShapes,
-        past: pushPast(state.past, state.data),
+        past: pushPast(state.past, currentEntry()),
         future: [],
         revision: state.revision + 1,
         selection: pruneSelection(state.selection, derived.data),
@@ -462,7 +530,7 @@ export function createEditorStore(
     }
 
     /** Applies a change relative to the drag's starting state (not recorded until endGesture). */
-    const updateGesture = (recipe: (base: ProjectData) => ProjectData) => {
+    const updateGesture = (recipe: (base: PlanData) => PlanData) => {
       const state = get()
       const base = state.gestureBase
       if (!base) return
@@ -471,19 +539,46 @@ export function createEditorStore(
       if (!staysInside(next, base)) return
       const derived = derive(next, base.rooms, state, makeId)
       if (derived.data === state.data) return
-      set({ data: derived.data, roomShapes: derived.roomShapes, revision: state.revision + 1 })
+      set({
+        data: derived.data,
+        document: withPlan(state.document, state.floorId, derived.data),
+        roomShapes: derived.roomShapes,
+        revision: state.revision + 1,
+      })
     }
 
-    const restore = (data: ProjectData, patch: Partial<EditorState>) => {
+    /** Shows `floorId` of `document` (re-deriving its rooms) along with `patch`. */
+    const show = (document: ProjectData, floorId: string, patch: Partial<EditorState>) => {
       const state = get()
-      const derived = derive(data, data.rooms, state, makeId)
+      const id = floorOf(document, floorId).id
+      const sameFloor = id === state.floorId
+      const plan = planOf(document, id)
+      const derived = derive(plan, plan.rooms, sameFloor ? state : null, makeId)
       set({
         ...patch,
+        document: withPlan(document, id, derived.data),
+        floorId: id,
         data: derived.data,
         roomShapes: derived.roomShapes,
         revision: state.revision + 1,
-        selection: pruneSelection(state.selection, derived.data),
+        selection: sameFloor ? pruneSelection(state.selection, derived.data) : [],
         draft: null,
+        ...(sameFloor ? {} : { measurement: null, renamingRoomId: null }),
+      })
+    }
+
+    /** Applies a change to the whole project (floors, prices) as one undoable step. */
+    const commitDocument = (
+      recipe: (document: ProjectData) => ProjectData,
+      floorId: (document: ProjectData) => string = () => get().floorId,
+    ) => {
+      const state = get()
+      if (state.gestureBase) return
+      const document = recipe(state.document)
+      if (document === state.document) return
+      show(document, floorId(document), {
+        past: pushPast(state.past, currentEntry()),
+        future: [],
       })
     }
 
@@ -522,7 +617,7 @@ export function createEditorStore(
      * openings. Inside a home boundary the move is limited so everything
      * slides along the edge instead of stopping.
      */
-    const translateSelection = (data: ProjectData, requested: Point): ProjectData => {
+    const translateSelection = (data: PlanData, requested: Point): PlanData => {
       const selected = new Set(get().selection)
       const wallIds = new Set(data.walls.filter((w) => selected.has(w.id)).map((w) => w.id))
       const delta = data.boundary
@@ -572,11 +667,14 @@ export function createEditorStore(
     return {
       projectId: project.id,
       title: project.title,
+      document: initialDocument,
+      floorId: firstFloorId,
       data: initial.data,
       roomShapes: initial.roomShapes,
       past: [],
       future: [],
       gestureBase: null,
+      gestureDocument: null,
       revision: 0,
       savedRevision: 0,
       saveState: 'idle',
@@ -593,43 +691,58 @@ export function createEditorStore(
         snapToObjects: true,
         showGrid: true,
         timeOfDay: 'day',
+        upperFloors: false,
       },
       draft: null,
       measurement: null,
       renamingRoomId: null,
-      dialog: promptSetup && isEmptyPlan(project.data) && !project.data.boundary ? 'home' : null,
+      dialog: promptSetup && isEmptyProject(project.data) && !project.data.boundary ? 'home' : null,
       snapshotter: null,
       boundaryBlocked: 0,
 
       // ---- History ----
+      // Undo and redo go to the floor where the change was made.
       undo: () => {
-        const { past, future, data, gestureBase } = get()
+        const { past, future, gestureBase } = get()
         const previous = past.at(-1)
         if (gestureBase || !previous) return
-        restore(previous, { past: past.slice(0, -1), future: [data, ...future] })
+        const redoEntry = currentEntry(previous.floorId)
+        show(previous.document, previous.floorId, {
+          past: past.slice(0, -1),
+          future: [redoEntry, ...future],
+        })
       },
       redo: () => {
-        const { past, future, data, gestureBase } = get()
+        const { past, future, gestureBase } = get()
         const next = future[0]
         if (gestureBase || !next) return
-        restore(next, { past: pushPast(past, data), future: future.slice(1) })
+        const undoEntry = currentEntry(next.floorId)
+        show(next.document, next.floorId, {
+          past: pushPast(past, undoEntry),
+          future: future.slice(1),
+        })
       },
       beginGesture: () => {
-        if (!get().gestureBase) set({ gestureBase: get().data })
+        if (!get().gestureBase) set({ gestureBase: get().data, gestureDocument: get().document })
       },
       endGesture: () => {
-        const { gestureBase, data, past } = get()
-        if (!gestureBase) return
+        const { gestureBase, gestureDocument, data, past, floorId } = get()
+        if (!gestureBase || !gestureDocument) return
         set(
           data === gestureBase
-            ? { gestureBase: null }
-            : { gestureBase: null, past: pushPast(past, gestureBase), future: [] },
+            ? { gestureBase: null, gestureDocument: null }
+            : {
+                gestureBase: null,
+                gestureDocument: null,
+                past: pushPast(past, { document: gestureDocument, floorId }),
+                future: [],
+              },
         )
       },
       cancelGesture: () => {
-        const { gestureBase } = get()
-        if (!gestureBase) return
-        restore(gestureBase, { gestureBase: null })
+        const { gestureBase, gestureDocument, floorId } = get()
+        if (!gestureBase || !gestureDocument) return
+        show(gestureDocument, floorId, { gestureBase: null, gestureDocument: null })
       },
 
       // ---- Tools & selection ----
@@ -1026,6 +1139,66 @@ export function createEditorStore(
         set({ settings: { ...get().settings, gridSize: DEFAULT_GRID_SIZE[unit] } })
       },
 
+      setActiveFloor: (floorId) => {
+        const state = get()
+        if (floorId === state.floorId || state.gestureBase) return
+        if (!state.document.floors.some((f) => f.id === floorId)) return
+        const revision = state.revision
+        show(state.document, floorId, {})
+        // Only switching floors isn't an edit (unless re-deriving changed something).
+        if (get().document === state.document) set({ revision })
+      },
+      addFloor: () => {
+        const id = makeId('floor')
+        commitDocument(
+          (document) => ({
+            ...document,
+            floors: [...document.floors, emptyFloor(id, defaultFloorName(document.floors.length))],
+          }),
+          () => id,
+        )
+        return get().floorId === id ? id : null
+      },
+      duplicateFloor: () => {
+        const id = makeId('floor')
+        commitDocument(
+          (document) => {
+            const source = floorOf(document, get().floorId)
+            const name = defaultFloorName(document.floors.length)
+            return {
+              ...document,
+              floors: [...document.floors, copyFloorStructure(source, id, name, makeId)],
+            }
+          },
+          () => id,
+        )
+        return get().floorId === id ? id : null
+      },
+      renameFloor: (floorId, name) => {
+        const trimmed = name.trim().slice(0, FLOOR_NAME_MAX_LENGTH)
+        if (!trimmed) return
+        commitDocument((document) => {
+          const floor = document.floors.find((f) => f.id === floorId)
+          if (!floor || floor.name === trimmed) return document
+          return {
+            ...document,
+            floors: document.floors.map((f) => (f.id === floorId ? { ...f, name: trimmed } : f)),
+          }
+        })
+      },
+      deleteFloor: (floorId) => {
+        const { document, floorId: active } = get()
+        const index = document.floors.findIndex((f) => f.id === floorId)
+        if (index < 0 || document.floors.length <= 1) return
+        commitDocument(
+          (doc) => ({ ...doc, floors: doc.floors.filter((f) => f.id !== floorId) }),
+          // Deleting the floor being edited moves to the one below it.
+          (doc) => (floorId === active ? (doc.floors[Math.max(0, index - 1)] as Floor).id : active),
+        )
+      },
+      setCostSettings: (costs) => {
+        commitDocument((document) => (document.costs === costs ? document : { ...document, costs }))
+      },
       setBoundary: (boundary) => {
         const current = get().data.boundary
         const same =
@@ -1037,10 +1210,26 @@ export function createEditorStore(
             boundary.width === current.width &&
             boundary.depth === current.depth)
         if (same) return true
+        // The size is shared: every other floor has to fit as well.
+        const { document, floorId } = get()
+        if (
+          boundary &&
+          !floorsFit(
+            document.floors.filter((f) => f.id !== floorId),
+            boundary,
+          )
+        ) {
+          set({ boundaryBlocked: get().boundaryBlocked + 1 })
+          return false
+        }
         commit((data) => ({ ...data, boundary }))
         return get().data.boundary === boundary
       },
-      importPlan: ({ plan, boundary, underlay }) => {
+      importPlan: ({ plan, boundary: requested, underlay }) => {
+        // The size is shared by all floors; if the other floors don't fit it, there's no limit.
+        const { document, floorId } = get()
+        const others = document.floors.filter((f) => f.id !== floorId)
+        const boundary = requested && !floorsFit(others, requested) ? null : requested
         const walls: Wall[] = plan.walls.map((wall) => ({
           id: makeId('wall'),
           ...WALL_DEFAULTS,

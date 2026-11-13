@@ -33,10 +33,19 @@ export interface PlanExportOptions {
   orientation: Orientation
   furniture: boolean
   dimensions: boolean
+  /** PDF only: just the floor being edited, or one page per floor. */
+  floors: 'current' | 'all'
 }
 
-export interface PlanExportInput extends PlanDrawing {
+/** A floor to export. `name` is printed when the project has more than one floor. */
+export interface ExportFloor extends PlanDrawing {
+  name?: string
+}
+
+export interface PlanExportInput {
   title: string
+  /** At least one floor; a PNG shows the first. */
+  floors: ExportFloor[]
 }
 
 export interface ExportResult {
@@ -78,9 +87,16 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
   })
 }
 
-function paddedBounds(input: PlanDrawing): Rect {
-  const bounds = planContentBounds(input.data)
-  if (!bounds) throw new EmptyPlanError()
+/** The extent of everything on these floors plus a margin (shared, so pages line up). */
+function paddedBounds(floors: readonly PlanDrawing[]): Rect {
+  const all = floors.map((floor) => planContentBounds(floor.data)).filter((b) => b !== null)
+  if (all.length === 0) throw new EmptyPlanError()
+  const bounds = {
+    minX: Math.min(...all.map((b) => b.minX)),
+    minY: Math.min(...all.map((b) => b.minY)),
+    maxX: Math.max(...all.map((b) => b.maxX)),
+    maxY: Math.max(...all.map((b) => b.maxY)),
+  }
   return {
     minX: bounds.minX - PLAN_MARGIN,
     minY: bounds.minY - PLAN_MARGIN,
@@ -89,11 +105,11 @@ function paddedBounds(input: PlanDrawing): Rect {
   }
 }
 
-function subtitle(input: PlanExportInput, extra: string): string {
-  const area = input.data.rooms.reduce((sum, room) => sum + room.area, 0)
+function subtitle(floor: ExportFloor, extra: string): string {
+  const area = floor.data.rooms.reduce((sum, room) => sum + room.area, 0)
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date())
-  const parts = [extra, date]
-  if (area > 0) parts.push(`Floor area ${formatArea(area, input.data.unit)}`)
+  const parts = [floor.name, extra, date]
+  if (area > 0) parts.push(`Floor area ${formatArea(area, floor.data.unit)}`)
   return parts.filter(Boolean).join('  ·  ')
 }
 
@@ -154,7 +170,9 @@ function drawCredit(ctx: CanvasRenderingContext2D, x: number, y: number, pixelSi
 }
 
 async function exportPng(input: PlanExportInput, options: PlanExportOptions): Promise<Blob> {
-  const bounds = paddedBounds(input)
+  const floor = input.floors[0]
+  if (!floor) throw new EmptyPlanError()
+  const bounds = paddedBounds([floor])
   const planWidth = bounds.maxX - bounds.minX
   const planHeight = bounds.maxY - bounds.minY
   const wanted = PNG_RESOLUTIONS.find((r) => r.id === options.resolution)?.pxPerMeter ?? 100
@@ -174,8 +192,8 @@ async function exportPng(input: PlanExportInput, options: PlanExportOptions): Pr
   const height = planHeight * scale + pad * 2 + header + footer
   const { canvas, ctx } = createCanvas(width, height)
 
-  drawHeader(ctx, pad, pad, width - pad * 2, input.title, subtitle(input, ''), pixelSize)
-  drawPlan(ctx, input, {
+  drawHeader(ctx, pad, pad, width - pad * 2, input.title, subtitle(floor, ''), pixelSize)
+  drawPlan(ctx, floor, {
     scale,
     offsetX: (width - planWidth * scale) / 2 - bounds.minX * scale,
     offsetY: pad + header - bounds.minY * scale,
@@ -188,7 +206,7 @@ async function exportPng(input: PlanExportInput, options: PlanExportOptions): Pr
     ctx,
     pad,
     height - pad - 5 * pixelSize,
-    input.data.unit,
+    floor.data.unit,
     scale,
     160 * pixelSize,
     pixelSize,
@@ -197,58 +215,65 @@ async function exportPng(input: PlanExportInput, options: PlanExportOptions): Pr
   return canvasToBlob(canvas, 'image/png')
 }
 
+/**
+ * One page per floor (empty floors are skipped), all at the same scale and in
+ * the same place on the page, so printed floors can be laid over each other.
+ */
 async function exportPdf(input: PlanExportInput, options: PlanExportOptions): Promise<Blob> {
-  const bounds = paddedBounds(input)
+  const floors = input.floors.filter((floor) => planContentBounds(floor.data) !== null)
+  const bounds = paddedBounds(floors)
   const planWidth = bounds.maxX - bounds.minX
   const planHeight = bounds.maxY - bounds.minY
   const page = layoutPage(planWidth, planHeight, options.paper, options.orientation)
   const pxPerMm = PDF_DPI / 25.4
   const pixelSize = PDF_DPI / 96
   const scale = (1000 / page.scale) * pxPerMm
-  const { canvas, ctx } = createCanvas(page.width * pxPerMm, page.height * pxPerMm)
 
-  drawHeader(
-    ctx,
-    page.header.x * pxPerMm,
-    page.header.y * pxPerMm,
-    page.header.width * pxPerMm,
-    input.title,
-    subtitle(input, `Scale 1:${page.scale}`),
-    pixelSize,
-  )
-  drawPlan(ctx, input, {
-    scale,
-    offsetX: page.plan.x * pxPerMm - bounds.minX * scale,
-    offsetY: page.plan.y * pxPerMm - bounds.minY * scale,
-    palette: PRINT_PALETTE,
-    furniture: options.furniture,
-    dimensions: options.dimensions,
-    pixelSize,
-  })
-  const footerBottom = (page.footer.y + page.footer.height) * pxPerMm
-  drawScaleBar(
-    ctx,
-    page.footer.x * pxPerMm,
-    footerBottom - 5 * pixelSize,
-    input.data.unit,
-    scale,
-    60 * pxPerMm,
-    pixelSize,
-  )
-  drawCredit(ctx, (page.footer.x + page.footer.width) * pxPerMm, footerBottom, pixelSize)
+  const pages = []
+  for (const floor of floors) {
+    const { canvas, ctx } = createCanvas(page.width * pxPerMm, page.height * pxPerMm)
+    drawHeader(
+      ctx,
+      page.header.x * pxPerMm,
+      page.header.y * pxPerMm,
+      page.header.width * pxPerMm,
+      input.title,
+      subtitle(floor, `Scale 1:${String(page.scale)}`),
+      pixelSize,
+    )
+    drawPlan(ctx, floor, {
+      scale,
+      offsetX: page.plan.x * pxPerMm - bounds.minX * scale,
+      offsetY: page.plan.y * pxPerMm - bounds.minY * scale,
+      palette: PRINT_PALETTE,
+      furniture: options.furniture,
+      dimensions: options.dimensions,
+      pixelSize,
+    })
+    const footerBottom = (page.footer.y + page.footer.height) * pxPerMm
+    drawScaleBar(
+      ctx,
+      page.footer.x * pxPerMm,
+      footerBottom - 5 * pixelSize,
+      floor.data.unit,
+      scale,
+      60 * pxPerMm,
+      pixelSize,
+    )
+    drawCredit(ctx, (page.footer.x + page.footer.width) * pxPerMm, footerBottom, pixelSize)
 
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  const data = await deflate(rgbaToRgb(pixels.data))
-  const pdf = createImagePdf(
-    [
-      {
-        width: page.width / MM_PER_POINT,
-        height: page.height / MM_PER_POINT,
-        image: { width: canvas.width, height: canvas.height, data },
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    pages.push({
+      width: page.width / MM_PER_POINT,
+      height: page.height / MM_PER_POINT,
+      image: {
+        width: canvas.width,
+        height: canvas.height,
+        data: await deflate(rgbaToRgb(pixels.data)),
       },
-    ],
-    { title: input.title },
-  )
+    })
+  }
+  const pdf = createImagePdf(pages, { title: input.title })
   return new Blob([pdf as BlobPart], { type: 'application/pdf' })
 }
 
@@ -263,5 +288,7 @@ export async function exportPlan(
   if (options.format === 'pdf') {
     return { blob: await exportPdf(input, options), filename: `${slug}-plan.pdf` }
   }
-  return { blob: await exportPng(input, options), filename: `${slug}-plan.png` }
+  const floorName = input.floors[0]?.name
+  const floorSlug = floorName ? `-${fileSlug(floorName, 'floor')}` : ''
+  return { blob: await exportPng(input, options), filename: `${slug}${floorSlug}-plan.png` }
 }

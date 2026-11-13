@@ -1,5 +1,10 @@
-import { createEmptyProjectData } from '@/lib/projects/factory'
-import type { Boundary, Project } from '@/types/project'
+import {
+  createEmptyProjectData,
+  FIRST_FLOOR_ID,
+  planOf,
+  singleFloorData,
+} from '@/lib/projects/factory'
+import type { Boundary, PlanData, Project } from '@/types/project'
 
 const MINUTE = 60 * 1000
 
@@ -26,6 +31,11 @@ export function makeSizedProject(overrides: Partial<Project> = {}): Project {
     data: { ...createEmptyProjectData('m'), boundary: SAMPLE_BOUNDARY },
     ...overrides,
   })
+}
+
+/** One floor's plan (as the editor and the plan renderers see it). */
+export function makePlan(patch: Partial<PlanData> = {}): PlanData {
+  return planOf(singleFloorData(patch), FIRST_FLOOR_ID)
 }
 
 /** Index into a query result, failing the test clearly if the item is missing. */

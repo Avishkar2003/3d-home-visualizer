@@ -27,6 +27,8 @@ interface Floors3DProps {
   selectedIds: ReadonlySet<string>
   /** Walkthrough: close rooms with ceilings (they cast shadows, so interiors are lit by windows). */
   ceilings: boolean
+  /** Upper floors: give each floor a ceiling-coloured underside, seen from the floor below. */
+  underside?: boolean
 }
 
 /**
@@ -40,6 +42,7 @@ export const Floors3D = memo(function Floors3D({
   walls,
   selectedIds,
   ceilings,
+  underside = false,
 }: Floors3DProps) {
   const pick = usePick()
 
@@ -86,9 +89,23 @@ export const Floors3D = memo(function Floors3D({
     return builder.build().geometry
   }, [ceilings, rooms, roomShapes, walls])
 
+  const bottom = useMemo(() => {
+    if (!underside) return null
+    const builder = new MeshBuilder()
+    for (const room of rooms) {
+      const shape = roomShapes.get(room.id)
+      if (shape) builder.polygon(shape.polygon, 0, 'down')
+    }
+    return builder.build().geometry
+  }, [underside, rooms, roomShapes])
+
   const geometries = useMemo(
-    () => [...groups.map((g) => g.geometry), ...(ceiling ? [ceiling] : [])],
-    [groups, ceiling],
+    () => [
+      ...groups.map((g) => g.geometry),
+      ...(ceiling ? [ceiling] : []),
+      ...(bottom ? [bottom] : []),
+    ],
+    [groups, ceiling, bottom],
   )
   useDisposable(geometries)
 
@@ -108,6 +125,11 @@ export const Floors3D = memo(function Floors3D({
       ))}
       {ceiling ? (
         <mesh geometry={ceiling} castShadow receiveShadow>
+          <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} />
+        </mesh>
+      ) : null}
+      {bottom ? (
+        <mesh geometry={bottom} castShadow receiveShadow>
           <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} />
         </mesh>
       ) : null}

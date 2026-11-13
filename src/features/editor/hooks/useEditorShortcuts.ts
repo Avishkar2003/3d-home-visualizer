@@ -77,6 +77,15 @@ export function handleEditorShortcut(api: EditorStoreApi, event: KeyboardEvent):
     state.flipSelectedDoors(event.shiftKey ? 'hinge' : 'side')
     return
   }
+  if (key === 'pageup' || key === 'pagedown') {
+    // Floors are stored bottom to top: Page Up goes to the floor above.
+    const { floors } = state.document
+    const index = floors.findIndex((f) => f.id === state.floorId)
+    const next = floors[index + (key === 'pageup' ? 1 : -1)]
+    event.preventDefault()
+    if (next) state.setActiveFloor(next.id)
+    return
+  }
 
   const arrow = ARROWS[event.key]
   if (arrow) {

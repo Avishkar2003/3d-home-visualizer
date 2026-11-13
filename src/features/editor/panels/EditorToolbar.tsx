@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Calculator,
   Camera,
   ChevronDown,
   Download,
@@ -24,6 +25,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { comingSoon } from '@/features/editor/comingSoon'
+import { FloorSwitcher } from '@/features/editor/panels/FloorSwitcher'
 import { SaveIndicator } from '@/features/editor/panels/SaveIndicator'
 import { ToolButton } from '@/features/editor/panels/ToolButton'
 import { ViewModeSwitch } from '@/features/editor/panels/ViewModeSwitch'
@@ -102,6 +104,7 @@ export function EditorToolbar() {
           </h1>
           <SaveIndicator />
         </div>
+        <FloorSwitcher />
       </div>
 
       {/* Center: drawing tools + history */}
@@ -148,16 +151,42 @@ export function EditorToolbar() {
       {/* Right: view mode, export/share */}
       <div className="flex items-center justify-end gap-2">
         <ViewModeSwitch />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            api.getState().openDialog('import')
-          }}
-        >
-          <ImageUp data-icon="inline-start" />
-          Import
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Import"
+              onClick={() => {
+                api.getState().openDialog('import')
+              }}
+            >
+              <ImageUp data-icon="inline-start" />
+              <span className="hidden xl:inline">Import</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            Import a floor plan image
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Cost estimate"
+              onClick={() => {
+                api.getState().openDialog('costs')
+              }}
+            >
+              <Calculator data-icon="inline-start" />
+              <span className="hidden xl:inline">Cost</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            Cost estimate
+          </TooltipContent>
+        </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm">

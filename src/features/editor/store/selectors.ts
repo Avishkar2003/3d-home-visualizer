@@ -1,5 +1,5 @@
 import type { EditorState } from '@/features/editor/store/editorStore'
-import type { Door, FurnitureItem, Room, Wall, WindowOpening } from '@/types/project'
+import type { Door, Floor, FurnitureItem, Room, Wall, WindowOpening } from '@/types/project'
 
 export type SelectedObject =
   | { kind: 'wall'; item: Wall }
@@ -58,4 +58,11 @@ export function selectSaveStatus(state: EditorState): SaveStatus {
   if (state.saveState === 'error') return 'error'
   if (state.saveState === 'saving') return 'saving'
   return state.revision === state.savedRevision ? 'saved' : 'unsaved'
+}
+
+/** The floor under the one being edited (shown faintly in 2D), if any. */
+export function selectFloorBelow(state: EditorState): Floor | null {
+  const { floors } = state.document
+  const index = floors.findIndex((f) => f.id === state.floorId)
+  return index > 0 ? (floors[index - 1] ?? null) : null
 }

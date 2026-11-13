@@ -17,7 +17,7 @@ import {
   wallSegmentOutline,
   wallStart,
 } from '@/features/editor/utils/walls'
-import type { ProjectData } from '@/types/project'
+import type { PlanData } from '@/types/project'
 
 /*
  * Draws the plan onto a plain 2D canvas (exports and thumbnails). Uses the
@@ -29,7 +29,7 @@ const DEG = Math.PI / 180
 const MIN_LABEL_WIDTH = 36
 
 export interface PlanDrawing {
-  data: ProjectData
+  data: PlanData
   roomShapes: ReadonlyMap<string, DetectedRoom>
 }
 
@@ -48,7 +48,7 @@ export interface PlanDrawOptions {
 }
 
 /** Extent of everything drawn (wall outlines and furniture), or null for an empty plan. */
-export function planContentBounds(data: Pick<ProjectData, 'walls' | 'furniture'>): Rect | null {
+export function planContentBounds(data: Pick<PlanData, 'walls' | 'furniture'>): Rect | null {
   const points: Point[] = []
   for (const wall of data.walls) {
     points.push(...wallSegmentOutline(wall, 0, wallLength(wall), true, true))
