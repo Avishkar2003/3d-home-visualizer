@@ -108,17 +108,61 @@ export const underlaySchema = z.object({
   visible: z.boolean(),
 })
 
-export const projectDataSchema = z.object({
-  unit: unitSchema,
+export const FLOOR_NAME_MAX_LENGTH = 40
+
+/** One storey: its own walls, rooms, openings, furniture and tracing image. Listed bottom to top. */
+export const floorSchema = z.object({
+  id,
+  name: z.string().check(z.maxLength(FLOOR_NAME_MAX_LENGTH)),
   walls: z.array(wallSchema),
   rooms: z.array(roomSchema),
   doors: z.array(doorSchema),
   windows: z.array(windowSchema),
   furniture: z.array(furnitureSchema),
-  // Added after Phase 3; older records have neither.
-  boundary: z._default(z.nullable(boundarySchema), null),
   underlay: z._default(z.nullable(underlaySchema), null),
 })
+
+/**
+ * Prices for the cost estimate. `rates` holds only the prices the user changed
+ * (keyed by rate ID, see features/editor/costs); the rest use the defaults.
+ */
+export const costSettingsSchema = z.object({
+  currency: z.string().check(z.regex(/^[A-Z]{3}$/)),
+  rates: z.record(z.string(), nonNegative),
+  /** Added on top of the total, percent. */
+  contingency: z.number().check(z.gte(0), z.lte(100)),
+})
+
+const LEGACY_FLOOR_ID = 'ground'
+
+/**
+ * Plans saved before multi-floor support kept one floor's walls etc. at the
+ * top level; they become the ground floor.
+ */
+function migrateLegacyData(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || 'floors' in raw) return raw
+  const { unit, boundary, costs, walls, rooms, doors, windows, furniture, underlay } =
+    raw as Record<string, unknown>
+  return {
+    unit,
+    boundary,
+    costs,
+    floors: [
+      { id: LEGACY_FLOOR_ID, name: 'Ground floor', walls, rooms, doors, windows, furniture, underlay },
+    ],
+  }
+}
+
+export const projectDataSchema = z.pipe(
+  z.transform(migrateLegacyData),
+  z.object({
+    unit: unitSchema,
+    // Shared by all floors.
+    boundary: z._default(z.nullable(boundarySchema), null),
+    floors: z.array(floorSchema).check(z.minLength(1)),
+    costs: z._default(z.nullable(costSettingsSchema), null),
+  }),
+)
 
 /** User-entered project name (trimmed). */
 export const projectTitleSchema = z

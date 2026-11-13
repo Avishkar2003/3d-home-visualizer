@@ -1,7 +1,9 @@
 import type * as z from 'zod/mini'
 import type {
   boundarySchema,
+  costSettingsSchema,
   doorSchema,
+  floorSchema,
   furnitureScaleSchema,
   furnitureSchema,
   projectDataSchema,
@@ -26,7 +28,19 @@ export type FurnitureScale = z.infer<typeof furnitureScaleSchema>
 export type FurnitureItem = z.infer<typeof furnitureSchema>
 export type Boundary = z.infer<typeof boundarySchema>
 export type Underlay = z.infer<typeof underlaySchema>
-export type ProjectData = z.infer<typeof projectDataSchema>
+export type Floor = z.infer<typeof floorSchema>
+export type CostSettings = z.infer<typeof costSettingsSchema>
+/** A whole project: shared settings and its floors (bottom to top). This is what's saved. */
+export type ProjectData = z.output<typeof projectDataSchema>
+
+/**
+ * One floor's plan as the editor works on it, together with the settings all
+ * floors share (unit, home size).
+ */
+export interface PlanData extends Omit<Floor, 'id' | 'name'> {
+  unit: Unit
+  boundary: Boundary | null
+}
 
 /** A project as used by the app (Firestore timestamps converted to Dates). */
 export interface Project {
