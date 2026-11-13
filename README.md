@@ -8,7 +8,7 @@ TypeScript. **No backend and no accounts:** projects are saved in the browser's 
 > **Status: Phase 3 (furniture and 3D) plus extras.** Draw walls, doors and windows on several
 > floors inside a set home size; furnish rooms from a 30-item library (plus stairs); choose wall,
 > floor and furniture materials; view and walk through the plan in 3D (day or night); build a
-> plan from a floor plan image (read in the browser, or by Claude with your own API key); get a
+> plan from a floor plan image (read in the browser); get a
 > cost estimate; export the plan as PNG or a true-scale PDF and the 3D view as PNG up to 4K.
 > Sharing, the gallery and templates come in Phase 4.
 
@@ -65,9 +65,6 @@ npm run dev    # http://localhost:5173
   doors, windows, furniture and tracing image. The home size and unit are shared by all floors.
 - An imported floor plan image is stored inside its project record as a compressed data URL
   (at most 2000 px, WebP or JPEG; capped at 6 MB).
-- An Anthropic API key entered for reading plans with Claude is kept only in this browser:
-  for the tab (sessionStorage) or, if "Remember on this device" is ticked, in localStorage. It's
-  sent only to `api.anthropic.com`, and never saved with projects.
 
 ## The 2D editor
 
@@ -127,8 +124,8 @@ between floors.
 
 ### Importing a floor plan image
 
-**Import** (toolbar, or from the home size dialog) reads a floor plan picture (PNG, JPG, WebP).
-By default it's read in the browser and nothing is uploaded anywhere:
+**Import** (toolbar, or from the home size dialog) reads a floor plan picture (PNG, JPG, WebP)
+in the browser; nothing is uploaded anywhere:
 
 1. Walls, doors and windows are detected and drawn over the image for review.
 2. Enter the real outer size written on the plan (the depth is estimated from the width).
@@ -141,29 +138,9 @@ By default it's read in the browser and nothing is uploaded anywhere:
 Detection works on plans whose walls are solid dark bands running horizontally and vertically
 (the usual architectural style); windows are recognised by lines drawn across a wall gap and
 doors by their swing arc. Coloured dimension lines, text, logos and north arrows are ignored.
-In-browser detection can't read text (room names, written dimensions), angled or curved walls,
-walls drawn only as outlines, PDFs, or photos taken at an angle; anything missed can be fixed by
-hand over the image.
-
-#### Reading the plan with Claude
-
-Choose **Read the walls with → Claude** to have Claude (Anthropic's model, through its vision
-input) read the image instead. It also reads room names and the dimensions written on the plan,
-handles photos and hand-drawn plans, and fills in the size. You need your own Anthropic API key;
-the image is sent from the browser straight to the Anthropic API with it (there's no server in
-between) and the request uses your API credits.
-
-- Model `claude-opus-5-5` with adaptive thinking (effort `high`), structured output (a JSON
-  schema of walls, doors, windows, rooms and the outline), streamed so progress shows and it
-  can be stopped. Server-side refusal fallback (`fallbacks: "default"`) is on: if the model
-  declines for policy reasons, the API retries on its default fallback model.
-- The answer is checked and cleaned up before use: nearly straight walls are squared up, nearly
-  equal lines and corners merged, ends joined to the walls they nearly touch, doors and windows
-  put on their nearest wall, everything rounded to 5 cm inside the home's size. It's then scaled
-  to the size you confirm.
-- Claude's room names are also applied when you create the plan from the in-browser reading.
-- Errors (rejected key, rate limits, network problems, declined or unreadable answers) are
-  explained in the dialog. The SDK and this code load only when Claude is used.
+It can't read text (room names, written dimensions), angled or curved walls, walls drawn only
+as outlines, PDFs, or photos taken at an angle; anything missed can be fixed by hand over the
+image.
 
 ### Furniture
 
@@ -244,9 +221,6 @@ How it fits together (`src/features/editor/`):
   radii). `buildImportedPlan` scales the result to the real size, decides which gaps are
   doors, windows or open passages, merges wall pieces and rounds to 5 cm. Images are
   analysed at up to 1600 px (~130 ms) and stored, compressed, in the project.
-- **`import/visionPlan` and `import/claudeVision`**: reading a plan with Claude: the prompt
-  and JSON schema, checking and cleaning up the answer (pure, unit-tested), and the request via
-  the official SDK (`@anthropic-ai/sdk`, lazy-loaded).
 - **`costs/`**: the cost estimate (quantities from the plan, default prices, CSV), pure.
 - **`utils/floors`**: storey heights and elevations, room geometry of inactive floors.
 - **`utils/boundary`**: the home's outer size: placement, clamping and the check that every
